@@ -4,21 +4,91 @@ on:
   pull_request:
   push:
     branches: [main]
+  merge_group:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: beatgrid-checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  regressions:
-    runs-on: ubuntu-latest
+  source:
+    name: Build source archive
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
-    env:
-      OPENBLAS_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git archive --format=zip -o beatgrid-source.zip HEAD
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: beatgrid-source
+          path: beatgrid-source.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  test:
+    needs: source
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python: '3.11'
+            numpy: numpy==1.26.0
+          - os: windows-2022
+            python: '3.13'
+            numpy: numpy>=2
+          - os: macos-15
+            python: '3.14'
+            numpy: numpy>=2
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: beatgrid-source
+          path: dist
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6
         with:
-          python-version: "3.11"
-      - run: python -m pip install -r requirements.txt
-      - run: python -m unittest discover -s tests -p 'test_*.py' -v
+          python-version: ${{ matrix.python }}
+      - name: Extract the source archive
+        run: python -m zipfile -e dist/beatgrid-source.zip .
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --only-binary=:all: -r requirements.txt "${{ matrix.numpy }}"
+      - name: Ensure FFmpeg is available
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            case "$RUNNER_OS" in
+              Linux) sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg ;;
+              macOS) brew install ffmpeg ;;
+              Windows) choco install ffmpeg --yes --no-progress ;;
+            esac
+          fi
+          ffmpeg -version
+      - run: python -m unittest discover -s tests -p "test_*.py" -v
       - run: python writer.py
+
+  regressions:
+    name: regressions
+    if: ${{ always() }}
+    needs: [source, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require the archive and all platforms to pass
+        env:
+          SOURCE_RESULT: ${{ needs.source.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+        run: test "$SOURCE_RESULT" = success && test "$TEST_RESULT" = success

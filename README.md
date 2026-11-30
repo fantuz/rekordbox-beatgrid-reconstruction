@@ -182,8 +182,23 @@ python writer.py
 
 The public tests generate a 20-second drum pattern at 120 BPM and check all
 40 detected beats. They also cover fractional tempo, tracks starting mid-bar,
-overlapping analysis windows and synthetic DAT/EXT companions. NumPy and the
-included model data are sufficient to run them.
+overlapping analysis windows and synthetic DAT/EXT companions. Install FFmpeg
+on your PATH to run the file-to-JSON tests, which decode stereo 48 kHz audio
+and check the resampled timestamps. Other public tests use NumPy and the
+included models. Private reference tracks are optional.
+
+GitHub Actions builds a source ZIP from the commit under test, then runs the
+suite from that ZIP on Linux, Windows and macOS. Linux tests the minimum
+Python 3.11 and NumPy 1.26.0 combination. Windows and macOS exercise Python
+3.13 and 3.14 with newer NumPy releases. The `regressions` check collects the
+archive and platform results. The tested ZIP is available as the
+`beatgrid-source` workflow artifact.
+
+When you request `validate.py --tf` or `--madmom`, the command exits
+unsuccessfully if that reference is unavailable or disagrees. TensorFlow
+comparisons require matching shapes and finite values within a maximum
+absolute error of `1e-5`. Use `--tf-atol` to set an explicit tolerance.
+Madmom comparisons require exact beat positions and bar numbers.
 
 For full-track analysis the Viterbi decoder records a predecessor for the
 216 states that have a choice among incoming transitions. The other 12,636

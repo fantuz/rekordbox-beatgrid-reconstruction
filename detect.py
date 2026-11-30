@@ -132,6 +132,10 @@ def constant_grid(beats: np.ndarray, duration: float,
     if phase is None:
         phase = intercept + FOCUS_OFFSET
     phase = float(phase % period)
+    # Include a preceding beat that rounds onto sample zero. Tiny fit errors
+    # can otherwise move a track-length-dependent leading beat off the grid.
+    if (phase - period) * GRID_UNIT >= -0.5:
+        phase -= period
     indices = np.rint((times + FOCUS_OFFSET - phase) / period).astype(np.int64)
     offsets = (numbers.astype(np.int64) - 1 - indices) % 4
     votes = np.bincount(offsets, minlength=4)

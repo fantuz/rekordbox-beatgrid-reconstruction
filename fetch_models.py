@@ -17,7 +17,7 @@ import pickle
 import urllib.request
 from contextlib import contextmanager
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import TemporaryDirectory
 
 import numpy as np
 try:
@@ -91,14 +91,15 @@ def load_madmom_model(path: Path, fold: int | None = None):
 
 @contextmanager
 def _atomic_output(path: Path):
-    tmp = NamedTemporaryFile(dir=path.parent, delete=False)
-    temp_path = Path(tmp.name)
-    try:
-        with tmp:
+    with TemporaryDirectory(dir=path.parent) as directory:
+        temp_path = Path(directory) / path.name
+        with temp_path.open("wb") as tmp:
             yield tmp
+        try:
+            temp_path.chmod(path.stat().st_mode & 0o777)
+        except FileNotFoundError:
+            pass  # A new archive already has the caller's normal creation mode.
         temp_path.replace(path)
-    finally:
-        temp_path.unlink(missing_ok=True)
 
 
 def convert(net) -> dict[str, np.ndarray]:

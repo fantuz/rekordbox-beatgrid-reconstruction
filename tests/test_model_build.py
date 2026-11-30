@@ -1,6 +1,7 @@
 import contextlib
 import hashlib
 import io
+import os
 from pathlib import Path
 import pickle
 import sys
@@ -66,6 +67,15 @@ class ModelBuildTests(unittest.TestCase):
                     build.main()
         self.assertEqual(self.weights.read_bytes(), b"previous")
         self.assertEqual(set(self.out.iterdir()), {self.cache, self.weights})
+
+    @unittest.skipUnless(os.name == "posix", "Unix file permission bits")
+    def test_refresh_keeps_shared_archive_permissions(self):
+        self.weights.write_bytes(b"previous")
+        self.weights.chmod(0o640)
+        self.cache.write_bytes(self.payload)
+        with patch.object(build, "convert", return_value={"fold": np.array(7)}):
+            build.main()
+        self.assertEqual(self.weights.stat().st_mode & 0o777, 0o640)
 
 
 class BundledModelTests(unittest.TestCase):

@@ -52,6 +52,22 @@ class GridTests(unittest.TestCase):
 
 
 class ActivationTests(unittest.TestCase):
+    def test_model8_recovers_forty_beats_from_generated_audio(self):
+        rate = 44100
+        audio = np.zeros(20 * rate)
+        noise = np.random.default_rng(32)
+        for beat in range(40):
+            start = round((0.25 + beat / 2) * rate)
+            t = np.arange(round(0.16 * rate)) / rate
+            kick = np.sin(2 * np.pi * (62 * t + 2 * (1 - np.exp(-45 * t))))
+            audio[start:start + len(t)] += (0.77 if beat % 4 == 0 else 0.55) * kick * np.exp(-29 * t)
+            if beat % 2:
+                audio[start:start + len(t)] += 0.17 * noise.normal(size=len(t)) * np.exp(-42 * t)
+        pcm = (np.clip(audio, -1, 1) * 32767).astype(np.int16).astype(np.float32) / 32768
+        beats = detect.detect(pcm, model="model8")
+        np.testing.assert_allclose(beats[:, 0], 0.25 + np.arange(40) / 2, atol=0.02, rtol=0)
+        self.assertAlmostEqual(detect.constant_grid(beats, 20)["bpm"], 120.0, delta=0.05)
+
     def test_default_and_unchunked_paths_pass_only_two_network_columns(self):
         signal = np.zeros(10000, dtype=np.float32)
         raw = detect.activations(detect.features(signal, detect.load_filterbanks()), "model8")
@@ -83,6 +99,50 @@ class ActivationTests(unittest.TestCase):
         cropped, first = hmm.threshold_activations(a, 0.05)
         np.testing.assert_array_equal(cropped, a[:1])
         self.assertEqual(first, 0)
+
+
+class TracebackTests(unittest.TestCase):
+    def test_branch_history_matches_a_dense_traceback_with_ties(self):
+        incoming = [[1, 2], [2], [0, 2], []]
+        states = np.array([p for row in incoming for p in row], dtype=np.uint32)
+        pointers = np.array([0, 2, 3, 5, 5], dtype=np.uint32)
+        weights = np.array([0.5, 0.5, 1.0, 0.5, 0.5])
+        observations = np.array([0, 1, 2, 0])
+        rng = np.random.default_rng(152)
+        for densities in (np.zeros((12, 3)), rng.integers(-3, 1, (25, 3)).astype(float)):
+            previous = np.full(len(incoming), -np.log(len(incoming)))
+            back = []
+            for frame in densities:
+                scores = np.full(len(incoming), -np.inf)
+                parents = np.zeros(len(incoming), dtype=int)
+                for dst, row in enumerate(incoming):
+                    if row:
+                        values = previous[row] + np.log(weights[pointers[dst]:pointers[dst + 1]])
+                        winner = np.argmax(values)
+                        parents[dst] = row[winner]
+                        scores[dst] = values[winner] + frame[observations[dst]]
+                back.append(parents)
+                previous = scores
+            last = np.argmax(previous)
+            expected = []
+            for parents in reversed(back):
+                expected.append(last)
+                last = parents[last]
+            path, score = hmm.viterbi(states, pointers, weights, observations, densities)
+            np.testing.assert_array_equal(path, expected[::-1])
+            self.assertEqual(score, previous.max())
+
+    def test_large_predecessor_ids_survive_traceback(self):
+        n = 65537
+        states = np.append(np.arange(n, dtype=np.uint32), np.uint32(0))
+        pointers = np.arange(n + 1, dtype=np.uint32)
+        pointers[-1] += 1
+        initial = np.zeros(n)
+        initial[-1] = 1
+        with np.errstate(divide="ignore"):
+            path, _ = hmm.viterbi(states, pointers, np.ones(len(states)),
+                                  np.zeros(n, dtype=int), np.zeros((3, 1)), initial)
+        np.testing.assert_array_equal(path, [n - 1] * 3)
 
 
 if __name__ == "__main__":

@@ -33,7 +33,8 @@ def detect_activations(signal: np.ndarray, model: str = "model8",
     if not np.isfinite(chunk_seconds):
         raise ValueError("chunk_seconds must be finite")
     filterbanks = load_filterbanks()
-    def beat_columns(piece):
+
+    def beat_columns(piece: np.ndarray) -> np.ndarray:
         return activations(features(piece, filterbanks), model)[:, 1:3]
 
     if chunk_seconds <= 0:
@@ -113,7 +114,7 @@ def constant_grid(beats: np.ndarray, duration: float,
     if beats.ndim != 2 or beats.shape[1] != 2 or len(beats) < (2 if bpm is None else 1):
         raise ValueError("grid fitting needs (seconds, beat number) rows and a tempo or two detections")
     times, numbers = beats.T
-    if (not np.isfinite(beats).all() or (np.diff(times) <= 0).any()
+    if (not np.isfinite(beats).all() or times[0] < 0 or (np.diff(times) <= 0).any()
             or not np.isin(numbers, (1, 2, 3, 4)).all()):
         raise ValueError("expected increasing beat times and bar numbers 1 to 4")
     if not np.isfinite(duration) or duration < 0 or (phase is not None and not np.isfinite(phase)):

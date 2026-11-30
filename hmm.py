@@ -140,7 +140,7 @@ def observation_model(state_space, observation_lambda):
 def threshold_activations(activations, threshold):
     first = last = 0
     idx = np.nonzero(activations >= threshold)[0]
-    if idx.any():
+    if idx.size:
         first = max(first, int(np.min(idx)))
         last = min(len(activations), int(np.max(idx)) + 1)
     return activations[first:last], first
@@ -171,21 +171,35 @@ def viterbi(states, pointers, probabilities, om_pointers, densities,
     else:
         previous = np.log(initial_distribution)
 
+    # Most states have exactly one predecessor, known before seeing any audio.
+    # Only ambiguous states need one traceback decision for every audio frame.
+    connected = np.flatnonzero(counts)
+    parent = np.zeros(num_states, dtype=np.uint32)
+    edge_logp = np.full(num_states, -np.inf)
+    parent[connected] = states[starts[connected]]
+    edge_logp[connected] = log_transitions[starts[connected]]
+    branches = np.flatnonzero(counts > 1)
+    slot = np.full(num_states, -1, dtype=np.intp)
+    slot[branches] = np.arange(len(branches))
+    branch_counts = counts[branches].astype(np.intp)
+    offsets = np.cumsum(branch_counts) - branch_counts
+    mask = np.repeat(counts > 1, counts)
+    sources = states[mask]
+    weights = log_transitions[mask]
+    edge_slots = np.repeat(np.arange(len(branches)), branch_counts)
+    order = np.arange(len(sources))
     num_frames = len(densities)
-    back_pointers = np.empty((num_frames, num_states), dtype=np.uint32)
-    segment_ids = np.repeat(np.arange(num_states), counts)
-    for frame in range(num_frames):
-        candidates = previous[states] + log_transitions
-        # segment-wise maximum over all transitions into each destination state
-        max_per_state = np.maximum.reduceat(candidates, starts)
-        current = max_per_state + densities[frame, om_pointers]
-        # first transition attaining the maximum, per destination state
-        equal = candidates == np.repeat(max_per_state, counts)
-        indices = np.flatnonzero(equal)
-        segments = segment_ids[indices]
-        _, first = np.unique(segments, return_index=True)
-        back_pointers[frame, segments[first]] = states[indices[first]]
-        previous = current
+    history = np.empty((num_frames, len(branches)), dtype=np.min_scalar_type(num_states - 1))
+    for frame, observation in enumerate(densities):
+        current = previous[parent] + edge_logp
+        if len(branches):
+            candidates = previous[sources] + weights
+            best = np.maximum.reduceat(candidates, offsets)
+            current[branches] = best
+            # Preserve the first incoming edge on ties, including unreachable paths.
+            winners = np.where(candidates == best[edge_slots], order, len(order))
+            history[frame] = sources[np.minimum.reduceat(winners, offsets)]
+        previous = current + observation[om_pointers]
 
     state = int(np.argmax(previous))
     log_probability = previous[state]
@@ -194,7 +208,8 @@ def viterbi(states, pointers, probabilities, om_pointers, densities,
     path = np.empty(num_frames, dtype=np.uint32)
     for frame in range(num_frames - 1, -1, -1):
         path[frame] = state
-        state = back_pointers[frame, state]
+        k = slot[state]
+        state = history[frame, k] if k >= 0 else parent[state]
     return path, float(log_probability)
 
 
@@ -205,6 +220,10 @@ def downbeat_tracking(activations, fps=FPS,
                       threshold=THRESHOLD, correct=CORRECT):
     """Return (seconds, beat_number) like madmom's DBNDownBeatTrackingProcessor."""
     activations = np.asarray(activations, dtype=np.float32)
+    if activations.ndim != 2 or activations.shape[1] != 2:
+        raise ValueError("expected two activation columns: beat and downbeat")
+    if not np.isfinite(activations).all():
+        raise ValueError("beat and downbeat activations must be finite")
     first = 0
     if threshold:
         activations, first = threshold_activations(activations, threshold)
@@ -234,10 +253,8 @@ def downbeat_tracking(activations, fps=FPS,
             idx = np.r_[0, idx]
         if beat_range[-1]:
             idx = np.r_[idx, beat_range.size]
-        beats = np.empty(0, dtype=int)
-        for left, right in idx.reshape((-1, 2)):
-            peak = int(np.argmax(activations[left:right])) // 2 + left
-            beats = np.hstack((beats, peak))
+        beats = np.array([left + np.argmax(activations[left:right]) // 2
+                          for left, right in idx.reshape((-1, 2))], dtype=int)
     else:
         beats = np.nonzero(np.diff(beat_numbers))[0] + 1
     return np.vstack(((beats + first) / float(fps), beat_numbers[beats])).T

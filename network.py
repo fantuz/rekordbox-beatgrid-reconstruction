@@ -63,7 +63,7 @@ def bidirectional(x, layer, index):
 
 
 def activations(features: np.ndarray, model: str = "model7") -> np.ndarray:
-    """Return (frames, 2) beat/downbeat activations for 314-dim features."""
+    """Return the three softmax columns: non-beat, beat and downbeat."""
     weights_path = HERE / "models" / f"{model}_weights.npz"
     if not weights_path.exists():
         weights_path = HERE / "extracted" / f"{model}_weights.npz"

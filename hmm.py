@@ -140,7 +140,7 @@ def observation_model(state_space, observation_lambda):
 def threshold_activations(activations, threshold):
     first = last = 0
     idx = np.nonzero(activations >= threshold)[0]
-    if idx.any():
+    if idx.size:
         first = max(first, int(np.min(idx)))
         last = min(len(activations), int(np.max(idx)) + 1)
     return activations[first:last], first
@@ -205,6 +205,8 @@ def downbeat_tracking(activations, fps=FPS,
                       threshold=THRESHOLD, correct=CORRECT):
     """Return (seconds, beat_number) like madmom's DBNDownBeatTrackingProcessor."""
     activations = np.asarray(activations, dtype=np.float32)
+    if activations.ndim != 2 or activations.shape[1] != 2:
+        raise ValueError("expected two activation columns: beat and downbeat")
     first = 0
     if threshold:
         activations, first = threshold_activations(activations, threshold)
@@ -234,10 +236,8 @@ def downbeat_tracking(activations, fps=FPS,
             idx = np.r_[0, idx]
         if beat_range[-1]:
             idx = np.r_[idx, beat_range.size]
-        beats = np.empty(0, dtype=int)
-        for left, right in idx.reshape((-1, 2)):
-            peak = int(np.argmax(activations[left:right])) // 2 + left
-            beats = np.hstack((beats, peak))
+        beats = np.array([left + np.argmax(activations[left:right]) // 2
+                          for left, right in idx.reshape((-1, 2))], dtype=int)
     else:
         beats = np.nonzero(np.diff(beat_numbers))[0] + 1
     return np.vstack(((beats + first) / float(fps), beat_numbers[beats])).T

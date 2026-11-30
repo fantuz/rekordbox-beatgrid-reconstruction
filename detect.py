@@ -22,40 +22,51 @@ import numpy as np
 
 import hmm
 import writer
-from features import FPS, HOP, load_audio, load_filterbanks, features
+from features import HOP, SAMPLE_RATE, load_audio, load_filterbanks, features
 from network import activations
 
 
 def detect_activations(signal: np.ndarray, model: str = "model8",
                        chunk_seconds: float = 60.0,
-                       overlap_seconds: float = 30.0) -> np.ndarray:
-    """Run the network, optionally in rekordbox's overlapping chunks."""
+                       overlap_seconds: float | None = None) -> np.ndarray:
+    """Return beat/downbeat probabilities on the same frame clock in both paths."""
+    if not np.isfinite(chunk_seconds):
+        raise ValueError("chunk_seconds must be finite")
     filterbanks = load_filterbanks()
-    rate = 44100
-    total_frames = int(np.ceil(len(signal) / HOP)) + 1
-    if chunk_seconds <= 0 or len(signal) <= chunk_seconds * rate:
-        return activations(features(signal, filterbanks), model)
+    def beat_columns(piece):
+        return activations(features(piece, filterbanks), model)[:, 1:3]
 
-    chunk = int(chunk_seconds * rate)
-    step = int((chunk_seconds - overlap_seconds) * rate)
+    if chunk_seconds <= 0:
+        return beat_columns(signal)
+    if overlap_seconds is None:
+        overlap_seconds = min(30.0, chunk_seconds / 2)
+    if not np.isfinite(overlap_seconds) or not 0 <= overlap_seconds < chunk_seconds:
+        raise ValueError("overlap_seconds must be in [0, chunk_seconds)")
+    if len(signal) <= chunk_seconds * SAMPLE_RATE:
+        return beat_columns(signal)
+
+    chunk = int(chunk_seconds * SAMPLE_RATE) // HOP * HOP
+    if chunk < HOP:
+        raise ValueError("a chunk must cover at least one activation frame")
+    step = max(HOP, chunk - int(overlap_seconds * SAMPLE_RATE) // HOP * HOP)
+    total_frames = (len(signal) + HOP - 1) // HOP + 1
     accum = np.zeros((total_frames, 2), dtype=np.float64)
     weight = np.zeros(total_frames, dtype=np.float64)
     start = 0
     while start < len(signal):
+        # Anchor the tail on a global frame boundary so every sample is covered.
+        if start + chunk >= len(signal):
+            start = (len(signal) - chunk + HOP - 1) // HOP * HOP
         stop = min(len(signal), start + chunk)
-        # keep the tail chunk full-sized where possible
-        if stop - start < chunk and start > 0:
-            start = max(0, stop - chunk)
         piece = signal[start:stop]
-        act = activations(features(piece, filterbanks), model)[:, 1:3]
-        frame = int(round(start / HOP))
+        act = beat_columns(piece)
+        frame = start // HOP
         end = min(total_frames, frame + len(act))
         accum[frame:end] += act[: end - frame]
         weight[frame:end] += 1.0
         if stop >= len(signal):
             break
         start += step
-    weight[weight == 0] = 1.0
     return (accum / weight[:, None]).astype(np.float32)
 
 
@@ -83,7 +94,7 @@ def _fit_tempo(times: np.ndarray) -> tuple[float, float]:
         slope, intercept = np.polyfit(index[keep], times[keep], 1)
         residual = times - (intercept + slope * index)
         updated = np.abs(residual - np.median(residual[keep])) < 0.05
-        if updated.sum() == keep.sum():
+        if updated.sum() < 2 or np.array_equal(updated, keep):
             break
         keep = updated
     slope, intercept = np.polyfit(index[keep], times[keep], 1)
@@ -95,22 +106,37 @@ def constant_grid(beats: np.ndarray, duration: float,
                   phase: float | None = None) -> dict:
     """Fit the constant-BPM grid.
 
-    The period is the robust least-squares tempo of the detector beats; the
-    BPM field is that tempo rounded to a whole BPM. The phase is the fitted
-    intercept plus the focus half-window/filter offset.
+    Keep the fitted period for timing and report tempo in hundredths of a BPM.
+    Vote on the phase of the four-beat bar using the detected beat numbers.
     """
-    times = beats[:, 0]
+    beats = np.asarray(beats, dtype=float)
+    if beats.ndim != 2 or beats.shape[1] != 2 or len(beats) < (2 if bpm is None else 1):
+        raise ValueError("grid fitting needs (seconds, beat number) rows and a tempo or two detections")
+    times, numbers = beats.T
+    if (not np.isfinite(beats).all() or (np.diff(times) <= 0).any()
+            or not np.isin(numbers, (1, 2, 3, 4)).all()):
+        raise ValueError("expected increasing beat times and bar numbers 1 to 4")
+    if not np.isfinite(duration) or duration < 0 or (phase is not None and not np.isfinite(phase)):
+        raise ValueError("duration and phase must be finite, with a nonnegative duration")
     if bpm is None:
-        period_fit, intercept = _fit_tempo(times)
-        bpm = float(np.round(60.0 / period_fit))
+        period, intercept = _fit_tempo(times)
     else:
-        period_fit = 60.0 / bpm
+        if not np.isfinite(bpm) or bpm <= 0:
+            raise ValueError("bpm must be positive and finite")
+        period = 60.0 / bpm
         intercept = float(times[0])
-    period = period_fit
+    bpm100 = int(np.floor(6000.0 / period + 0.5))
+    if not 1 <= bpm100 <= 65535:
+        raise ValueError("fitted tempo is outside the PQTZ tempo range")
     if phase is None:
         phase = intercept + FOCUS_OFFSET
     phase = float(phase % period)
-    count = int(np.floor((duration + 0.03 - phase) / period)) + 1
+    indices = np.rint((times + FOCUS_OFFSET - phase) / period).astype(np.int64)
+    offsets = (numbers.astype(np.int64) - 1 - indices) % 4
+    votes = np.bincount(offsets, minlength=4)
+    # Break ties using the earliest observation supporting a winning phase.
+    first_bar = int(offsets[votes[offsets] == votes.max()][0])
+    count = max(0, int(np.floor((duration + 0.03 - phase) / period)) + 1)
     # Rekordbox stores beat positions as integers on a sample lattice
     # (UnitBeatAdjust[0xc] units) and derives the microsecond timestamp by
     # truncation, not rounding:
@@ -120,11 +146,11 @@ def constant_grid(beats: np.ndarray, duration: float,
                                    count, GRID_UNIT)
     us = writer.encode_timestamps(pos, GRID_UNIT)
     return {
-        "bpm": bpm,
+        "bpm": bpm100 / 100,
         "count": int(len(us)),
-        "first": float(us[0] / 1e6),
+        "first": float(us[0] / 1e6) if len(us) else None,
         "beats": [
-            {"bar": (i % 4) + 1, "bpm": int(round(bpm * 100)), "us": int(u)}
+            {"bar": (first_bar + i) % 4 + 1, "bpm": bpm100, "us": int(u)}
             for i, u in enumerate(us)
         ],
     }

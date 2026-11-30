@@ -20,6 +20,9 @@ from the rest of this repository.
   `detect_beat/model7` / `model8` SavedModels and verified to be float-for-float
   identical to the public madmom folds. `fetch_models.py` reproduces the same
   arrays directly from the public pkl files.
+- Model refreshes verify each downloaded or cached fold against its SHA-256
+  digest before decoding it. The conversion script pins the upstream revision.
+  [Pinned madmom models](https://github.com/CPJKU/madmom_models/tree/7e3dc1b0cad499792767074d03c38b194b9b0a79/downbeats/2016)
 - `filterbanks.npz` contains the matrices for 3/6/12 bands per octave,
   fmin 30 Hz, fmax 17000 Hz, normalized, unique filters. They match madmom's
   `LogarithmicFilterbank` and the matrices embedded in rekordbox's SavedModel.

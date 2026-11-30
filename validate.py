@@ -20,7 +20,6 @@ Without --tf/--madmom the corresponding checks are skipped.
 from __future__ import annotations
 
 import argparse
-import struct
 import sys
 from pathlib import Path
 
@@ -30,6 +29,8 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
 import hmm  # noqa: E402
+from anlz import read_grid  # noqa: E402
+from detect import detect  # noqa: E402
 from features import load_audio, features, load_filterbanks  # noqa: E402
 from network import activations  # noqa: E402
 
@@ -85,37 +86,22 @@ def check_madmom(activations_array):
         print("HMM check: SHAPE MISMATCH")
         return False
     equal = np.array_equal(ours, reference)
-    print(f"HMM check: max diff {np.abs(ours - reference).max():.3e}, exact={equal}")
+    print(f"HMM check: max diff {np.abs(ours - reference).max(initial=0):.3e}, exact={equal}")
     return equal
 
 
 def parse_pqtz(path):
-    data = Path(path).read_bytes()
-    if data[:4] != b"PMAI":
-        raise ValueError("not an ANLZ file")
-    at = struct.unpack(">I", data[4:8])[0]
-    tags = {}
-    while at + 12 <= len(data):
-        name = data[at : at + 4].decode("latin1")
-        size = struct.unpack(">I", data[at + 8 : at + 12])[0]
-        tags[name] = data[at : at + size]
-        at += size
-    q = tags["PQTZ"]
-    n = struct.unpack(">I", q[20:24])[0]
-    beats = []
-    for i in range(n):
-        bar, bpm, ms = struct.unpack(">HHI", q[24 + 8 * i : 32 + 8 * i])
-        beats.append((ms / 1000.0, bar, bpm / 100.0))
-    return np.array(beats)
+    grid = read_grid(Path(path))
+    return np.column_stack((grid.time_us / 1_000_000, grid.bars, grid.bpm100 / 100))
 
 
-def check_pqtz(audio, dat_path):
+def check_pqtz(audio, dat_path, model="model8"):
     reference = parse_pqtz(dat_path)
-    beats = hmm.downbeat_tracking(detect_activations(audio))
-    print(f"rekordbox PQTZ: {len(reference)} beats, first {reference[0,0]:.3f}s")
-    print(f"our beats:      {len(beats)} beats, first {beats[0,0]:.3f}s")
-    print("NOTE: a manually edited rekordbox grid is not ground truth for the "
-          "automatic detector; compare only auto-analysed tracks.")
+    beats = detect(audio, model)
+    for label, values in (("rekordbox PQTZ", reference), ("our beats", beats)):
+        first = f", first {values[0, 0]:.3f}s" if len(values) else ""
+        print(f"{label}: {len(values)} beats{first}")
+    print("A manually edited grid can differ from the automatic detector.")
 
 
 def detect_activations(audio, model="model8"):
@@ -143,7 +129,7 @@ def main():
         act = detect_activations(audio, args.model)
         check_madmom(act)
     if args.pqtz:
-        check_pqtz(audio, args.pqtz)
+        check_pqtz(audio, args.pqtz, args.model)
 
 
 if __name__ == "__main__":

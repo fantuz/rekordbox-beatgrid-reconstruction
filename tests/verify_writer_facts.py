@@ -25,7 +25,6 @@ Exits 0 when all of the above hold.
 from __future__ import annotations
 
 import json
-import struct
 import sys
 from pathlib import Path
 
@@ -33,6 +32,9 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent
 REFERENCE = ROOT / "reference"
+sys.path.insert(0, str(ROOT.parent))
+
+from anlz import read_grid  # noqa: E402
 
 # recorded lattice parameters (see REVERSE_ENGINEERING.md sections 25-26)
 LATTICE = {
@@ -42,31 +44,11 @@ LATTICE = {
 }
 
 
-def tags(path: Path) -> dict[str, bytes]:
-    data = path.read_bytes()
-    if data[:4] != b"PMAI":
-        raise ValueError(f"{path}: not an ANLZ file")
-    at = struct.unpack(">I", data[4:8])[0]
-    out: dict[str, bytes] = {}
-    while at + 12 <= len(data):
-        name = data[at : at + 4].decode("latin1")
-        size = struct.unpack(">I", data[at + 8 : at + 12])[0]
-        out[name] = data[at : at + size]
-        at += size
-    return out
-
-
 def reference_us(folder: Path) -> np.ndarray:
-    q = tags(folder / "ANLZ.DAT")["PQTZ"]
-    count = struct.unpack(">I", q[20:24])[0]
-    rec = np.frombuffer(q, dtype=">u2", count=count * 4, offset=24).reshape(-1, 4)
-    ms = (rec[:, 2].astype(np.int64) << 16) | rec[:, 3].astype(np.int64)
-    us = ms * 1000
-    ext = tags(folder / "ANLZ.EXT")
-    if "PQT2" in ext:
-        p = ext["PQT2"]
-        us = us + np.frombuffer(p, dtype=">u2", count=count, offset=56).astype(np.int64)
-    return us
+    grid = read_grid(folder / "ANLZ.DAT", folder / "ANLZ.EXT")
+    if grid.resolution_us != 1 or not len(grid.time_us):
+        raise ValueError(f"{folder}: the lattice check needs stored microsecond fractions")
+    return grid.time_us
 
 
 def positions_for(us: np.ndarray, unit: int) -> np.ndarray:
@@ -81,12 +63,14 @@ def positions_for(us: np.ndarray, unit: int) -> np.ndarray:
 
 def main() -> None:
     failures: list[str] = []
+    checked = 0
     for name, lat in LATTICE.items():
         folder = REFERENCE / name
         if not folder.exists():
             print(f"{name}: no reference data, skipped")
             continue
         us = reference_us(folder)
+        checked += 1
         unit, start, step = lat["unit"], lat["start"], lat["step"]
 
         # 1. truncation encoding reproduces every timestamp
@@ -125,6 +109,8 @@ def main() -> None:
         for f in failures:
             print("  " + f)
         sys.exit(1)
+    if not checked:
+        raise SystemExit("No reference tracks with stored microseconds were checked.")
     print("\nOK - verified writer facts hold")
 
 

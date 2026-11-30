@@ -106,11 +106,13 @@ python3.11 -m venv /tmp/mmvenv
 
 ## Status / limitation
 
-The detector is exact. The remaining difference to a rekordbox-written ANLZ
-grid is the grid writer, `BeatAnalyzer_2_0::UnitBeatAdjust`, which is only
-partially reconstructed. `detect.py --grid` implements a constant-BPM fit with a
-recovered half-window offset; it matches the ANLZ PQTZ BPM and beat count, but
-the phase and the PQT2 microseconds are not bit-identical.
+The detector comparison above covers a 60-second recording. Generating the
+final rekordbox grid from audio remains an open question. `detect.py --grid`
+fits one constant period and applies the measured 51.10 ms focus offset. It
+preserves hundredths of a BPM in the tempo field and uses the detector's beat
+numbers to align the four-beat bar, including when the first detection is a
+pickup. Beat spacing uses the full fitted period. For changing tempos, the
+`beats` array in the JSON contains the individual detector observations.
 
 What *is* reconstructed exactly is the timestamp encoding. A beat position is
 an integer on a sample lattice, and the microsecond value in ANLZ is that
@@ -128,12 +130,11 @@ reference timestamps with zero mismatches; rounding instead of truncating
 matches only about half of them. See `writer.py` for the implementation and a
 self-test.
 
-The detector and encoding are therefore exact; what is *not* reconstructed is
-how `pos` is produced from audio (`createBeatData`, `findBeatPositionForBeat`,
-`offsetBeatPosition`). `detect.py --grid` feeds a fitted lattice into the exact
-encoder, so the format matches while the grid parameters do not:
+The open question is how `pos` is produced from audio (`createBeatData`,
+`findBeatPositionForBeat`, `offsetBeatPosition`). The following observations
+come from the three original reference pairs.
 
-* `PQTZ` stores a single constant BPM per track (`12200`, `12300`) and every beat
+* In these tracks, `PQTZ` stores a single constant BPM (`12200`, `12300`) and every beat
   repeats it; the beat *positions*, however, correspond to a slightly different
   rate (e.g. 122.00051 for a stored 122.00, 123.00038 for a stored 123.00), i.e.
   the positions are not produced by evaluating the stored BPM — they come from
@@ -157,7 +158,9 @@ reachable through the installed build's public entry points.
 
 The exactness gate is `tests/verify_exact.py`. It generates the grid from audio
 only and compares bar, BPM×100 and PQT2 microseconds against local reference
-ANLZ files. Current state on the three reference tracks:
+ANLZ files. The table records the original results at commit `1db1df8`, before
+the short-track and fitted-grid corrections. The recordings are held locally
+by their owners.
 
 ```
                 mismatching beats   first mismatch
@@ -166,9 +169,34 @@ givmeluv        957 / 976           beat 0, +454 us
 hutchula       1001 / 1001          beat 0, -454 us
 ```
 
-So the remaining gap is the fitted phase/period of the lattice, not the
-BLSTM/HMM detector and not the timestamp encoding. The limitation stays until
-`tests/verify_exact.py` prints `EXACT MATCH` for every reference track.
+The fitted phase and period still need a fresh audio-to-ANLZ comparison on
+those recordings. The exactness gate requires every bar, tempo and timestamp
+to match at the precision present in a populated fractional table.
+
+### Reproducing the checks
+
+```sh
+python -m unittest discover -s tests -p 'test_*.py' -v
+python writer.py
+```
+
+The public tests generate a 20-second drum pattern at 120 BPM and check all
+40 detected beats. They also cover fractional tempo, tracks starting mid-bar,
+overlapping analysis windows and synthetic DAT/EXT companions. NumPy and the
+included model data are sufficient to run them.
+
+For full-track analysis the Viterbi decoder records a predecessor for the
+216 states that have a choice among incoming transitions. The other 12,636
+states have a fixed predecessor. For 60 seconds of activations at 100 frames
+per second this uses 2.47 MiB of traceback history. The previous dense table
+used 294 MiB. The transition scores and first-edge tie rule are preserved.
+
+A desktop grid edit can leave a populated `PQTZ` in the DAT and a cleared
+`PQT2` of revision `0x02000002` in the EXT. That pair records whole
+milliseconds. Use `--allow-millisecond` to compare every stored beat, tempo
+and millisecond. A populated fractional table still requires microsecond
+agreement. The desktop companion handling draws on observations from recordbox.
+[Reference-file instructions](tests/reference/README.md) · [recordbox grid-edit findings](https://github.com/fantuz/recordbox/blob/60e934e8b8a605b1fa2dff818d6439e5e20cae7f/docs/LIBRARY-SYNC.md)
 
 ## Licensing
 

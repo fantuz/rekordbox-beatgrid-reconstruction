@@ -45,7 +45,7 @@ jobs:
           - os: windows-2022
             python: '3.13'
             numpy: numpy>=2
-          - os: macos-15
+          - os: macos-26
             python: '3.14'
             numpy: numpy>=2
     runs-on: ${{ matrix.os }}

@@ -1,0 +1,40 @@
+# Beatgrid Studio
+
+Build a single HTML page and open it in a modern browser. Playback, analysis and export run on the device. The page embeds its WebAssembly module and requires no web server, network requests, microphone or account.
+
+## Build and verify
+
+Use Python 3.11+, Rust 1.82+ with rustup, and the following commands from the repository root. The build uses only the standard libraries. The comparison tests also need NumPy and Node.js 20+.
+
+```sh
+rustup target add wasm32-unknown-unknown
+python web/build.py
+python web/test.py
+```
+
+Open `web/dist/index.html`. The checked-in `studio.html` is a template. The build inserts `adaptive.js` and compiles `tempo.rs` into an embedded module. The generated file is ignored by Git. To publish, put the built HTML at the root of the separate `gh-pages` branch as `index.html`. Check for changes on that branch before replacing it. The starting UI here comes from the [published browser edition](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/commit/c8936677b922bfe382cca42d95f561ec699180b5).
+
+## Compare estimates
+
+1. Choose **120 → 100 demo**. The 32-second loop has 58 synthetic attacks. The graph drops from 120 BPM to 100 BPM around 16 seconds. Click either side of the curve and check the green local BPM value.
+2. Play with the click. Switch **Beat source** between **Local grid** and **Adaptive grid** to compare constant and changing tempo. Manual tempo and anchor changes belong to Local grid.
+3. Choose **Audio** and **Analyse tempo** to try your own track. The scan uses the first channel of a browser-decoded track from eight seconds to 15 minutes, up to 80 MiB and 192 kHz. Larger tracks retain local streaming, manual grids and JSON import.
+4. For a native comparison, run the Python detector on the same track. Reopen the audio and import `beats.json`. **Detected beats** plays observations. **Fitted grid** displays refined timestamps and the per-beat BPM curve when supplied.
+
+```sh
+python detect.py track.mp3 --mode dynamic --grid --json beats.json
+```
+
+The browser export includes displayed beat times in seconds and beat positions in the bar. The adaptive and labelled fitted views also include grid timestamps in microseconds and tempo labels in hundredths of a BPM. Exported timestamps follow the browser's playback timeline.
+
+## Scope of the port
+
+| Native code | Browser implementation |
+| --- | --- |
+| `focus.onset_envelope`, `focus.legacy_pulse` | Compute full-band and bass attacks and search the same lags by direct autocorrelation in eight-second windows. |
+| `adaptive.choose_mode` | Apply the strength and sustained period-change thresholds to windows spaced four seconds apart. Show the result as advice. |
+| `adaptive.local_tempos` | Apply the same median and interval clustering rules to obtain per-beat tempo labels. |
+
+The JavaScript adapter chooses a sequence of strong attacks near the local period. It starts a four-beat count at the first retained attack and restarts after long gaps. Syncopation, weak attacks, sparse intros and pickup notes can yield missing beats or incorrect bar positions. Browser decoding can resample or trim padding differently from FFmpeg. The Python detector remains the reference for neural beat observations, downbeat inference, transient repair and native clock handling. No neural model data, FFmpeg or Python runtime is bundled.
+
+The tests compare native pulse estimates and mode selection at 24, 44.1 and 48 kHz, check interval labels and require synthetic steady and stepped beats to land within 5 ms of the programmed attacks. They also check silent input and isolated tempo deviations.

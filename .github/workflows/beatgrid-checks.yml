@@ -123,6 +123,21 @@ jobs:
       - name: Compare the two public grids and signed edits with Prolink
         if: runner.os == 'Linux'
         run: python tests/verify_prolink.py prolink-reference
+      - name: Build Beatgrid Studio and check offline exchange with the Python detector
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          rustup target add wasm32-unknown-unknown
+          npm install --prefix "$RUNNER_TEMP/studio" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          NODE_PATH="$RUNNER_TEMP/studio/node_modules" python web/test.py --browser
+      - name: Save the tested standalone page
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: beatgrid-studio
+          path: web/dist/index.html
+          if-no-files-found: error
+          retention-days: 7
 
   regressions:
     name: regressions

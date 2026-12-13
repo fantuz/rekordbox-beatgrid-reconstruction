@@ -12,6 +12,17 @@ python web/build.py
 python web/test.py
 ```
 
+The test builds Studio and reads the WebAssembly back from the generated HTML.
+To also run the offline browser check, install `playwright-core@1.62.1` and
+Chrome, then run `python web/test.py --browser`. Set `STUDIO_BROWSER=msedge`
+to use an installed Edge. The check exercises the two-tempo demo and passes
+Python detections and a fitted 127.4 BPM grid through Studio's JSON reader and
+exporter, checking beat numbers, tempo labels and microsecond timestamps.
+
+The Linux job in **Beatgrid checks** runs both checks from the source archive.
+Download its **beatgrid-studio** artifact and extract `index.html` to use the
+tested page offline. Publishing the file to Pages is a separate step.
+
 Open `web/dist/index.html`. The checked-in `studio.html` is a template. The build inserts `adaptive.js` and compiles `tempo.rs` into an embedded module. The generated file is ignored by Git. To publish, put the built HTML at the root of the separate `gh-pages` branch as `index.html`. Check for changes on that branch before replacing it. The starting UI here comes from the [published browser edition](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/commit/c8936677b922bfe382cca42d95f561ec699180b5).
 
 ## Compare estimates

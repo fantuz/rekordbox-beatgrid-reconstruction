@@ -33,7 +33,7 @@ DIFF_FRAMES = {1024: 1, 2048: 1, 4096: 2}
 def load_audio(path: str | Path, sample_rate: int = SAMPLE_RATE) -> np.ndarray:
     """Decode any file ffmpeg understands to mono float32."""
     cmd = [
-        "ffmpeg", "-v", "error", "-i", str(path), "-ac", "1",
+        "ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "1",
         "-ar", str(sample_rate), "-f", "f32le", "-",
     ]
     raw = subprocess.run(cmd, check=True, capture_output=True).stdout

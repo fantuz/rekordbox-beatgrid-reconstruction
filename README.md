@@ -109,6 +109,35 @@ python3.11 -m venv /tmp/mmvenv
   --madmom
 ```
 
+## Normal analysis
+
+```sh
+python detect.py track.wav --mode normal --grid --json normal.json
+python tests/verify_exact.py --mode normal --report normal-check.json
+```
+
+Normal analysis needs FFmpeg and ffprobe. It estimates the pulse from bass and
+full-band attacks, selects up to 60 seconds starting four beats before the
+first strong onset, and uses model8 by default. The top-level beats are
+observations from that window in absolute seconds. The grid spans the track.
+
+The fitter finds a steady run with 11, 20 and 30 ms tolerances, considers
+octave-related pulse estimates and tests both on-beat and off-beat attacks.
+It measures local rises at quarter rate and searches a ±0.05 BPM neighborhood
+in 0.0000625 BPM steps against those attacks. The full period controls sample
+positions. Each tempo label uses hundredths of a BPM. Bass and broadband
+accents break tied downbeat votes. A weak attack profile keeps the interval
+fit. Insufficient observations leave the grid absent with a reason.
+
+The native analysis clock is 48000 for multiples of 8000 and 44100 otherwise.
+The network's 441-sample hop is mapped back to seconds at that rate.
+An explicit `--grid-unit` overrides only the output clock.
+
+This Python implementation follows the stages of [Recordbox's 7.2.19 work](https://github.com/fantuz/recordbox/blob/d262e82/app/src/analysis/rb_hp.rs).
+The onset estimator, candidate score and accent vote are approximations. The
+private recordings still need an independent full-list comparison. The default
+`--mode legacy` keeps the previous 44.1 kHz detector and fixed correction.
+
 ## Status / limitation
 
 The detector comparison above covers a 60-second recording. Generating the
@@ -135,7 +164,7 @@ reference timestamps with zero mismatches; rounding instead of truncating
 matches only about half of them. See `writer.py` for the implementation and a
 self-test.
 
-The open question is how `pos` is produced from audio (`createBeatData`,
+The open question is exact agreement with the vendor's `pos` from audio (`createBeatData`,
 `findBeatPositionForBeat`, `offsetBeatPosition`). The following observations
 come from the three original reference pairs.
 
@@ -145,21 +174,17 @@ come from the three original reference pairs.
   the positions are not produced by evaluating the stored BPM — they come from
   accumulating per-beat intervals, which is why the grid is a near-lattice rather
   than an exact one;
-* it is not on `getPeakBpm`'s 0.001 BPM search grid nor on `bpmAdjust`'s 0.05
-  grid, so a further refinement downstream of both exists;
+* the older 0.001 BPM scan misses these values. The Recordbox high-precision
+  implementation evaluates candidates at 0.0000625 BPM spacing. A close rate
+  alone does not establish how the reference was computed;
 * for Hutchula and Giv Me Luv the reference positions are only ever +-1 unit
   away from a constant-step lattice with a periodic (~8-beat) deviation pattern.
 
-What the writer does *not* do is also measured: driven directly, both analyser
-versions in the installed build (`BeatAnalyzer_1_0` and `2_0`) return the beat
-positions they are given, unchanged (`bpmAdjust` returns its input BPM to the last
-bit, and `segAdjust` / `gapCorrect` only re-space the list they receive). So the
-writer shifts, filters and extends a beat list; it does not create the grid. The
-sample-precision positions must therefore already exist in the analysis output —
-and the analysis path reachable in this build emits beats on a 10 ms frame grid,
-which cannot express them. Reproducing the reference grids from audio would
-require the analysis stage that produces sub-frame positions, which is not
-reachable through the installed build's public entry points.
+An isolated adjustment pass reproduced its input positions. Later
+[focus experiments](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/commit/131df1f7)
+produced the expected step pattern with a different start. Normal mode now
+tests this part of the pipeline with audio-derived inputs. The original
+observations below refer to the earlier implementation.
 
 The exactness gate is `tests/verify_exact.py`. It generates the grid from audio
 only and compares bar, BPM×100 and PQT2 microseconds against local reference

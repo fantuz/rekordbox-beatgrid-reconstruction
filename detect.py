@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+import focus
 import hmm
 import writer
 from features import HOP, SAMPLE_RATE, load_audio, load_filterbanks, features
@@ -163,6 +164,35 @@ def constant_grid(beats: np.ndarray, duration: float,
     }
 
 
+def analyze_file(path, model="model8", chunk_seconds=60., seconds=0., mode="legacy",
+                 grid_unit=None, include_grid=True):
+    if not np.isfinite(seconds) or seconds < 0:
+        raise ValueError("seconds must be finite and nonnegative")
+    if mode not in ("legacy", "normal"):
+        raise ValueError("unknown mode")
+    rate = SAMPLE_RATE if mode == "legacy" else writer.analysis_rate(focus.source_rate(path))
+    signal = load_audio(path, rate)
+    if seconds:
+        signal = signal[:int(seconds * rate)]
+    duration = len(signal) / rate
+    grid = None
+    if mode == "legacy":
+        beats = detect(signal, model, chunk_seconds)
+        info = dict(mode=mode, analysis_rate=rate)
+        if include_grid and len(beats) > 1:
+            grid = constant_grid(beats, duration, unit=grid_unit or rate)
+            grid["unit"] = grid_unit or rate
+    else:
+        beats, grid, info = focus.normal(signal, rate, detect, model, grid_unit)
+    result = dict(model=model, duration=duration, count=len(beats),
+                  first=float(beats[0, 0]) if len(beats) else None,
+                  last=float(beats[-1, 0]) if len(beats) else None,
+                  beats_per_bar=4, beats=beats.tolist(), analysis=info)
+    if include_grid and grid is not None:
+        result["grid"] = grid
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("audio")
@@ -173,28 +203,15 @@ def main() -> None:
                         help="only analyse the first N seconds (debug)")
     parser.add_argument("--json", type=Path)
     parser.add_argument("--grid", action="store_true",
-                        help="also emit a constant-BPM grid")
-    parser.add_argument("--grid-unit", type=int, choices=writer.GRID_UNITS, default=GRID_UNIT,
+                        help="also emit the fitted grid")
+    parser.add_argument("--mode", choices=("legacy", "normal"), default="legacy",
+                        help="normal uses a focus window and waveform refinement")
+    parser.add_argument("--grid-unit", type=int, choices=writer.GRID_UNITS, default=None,
                         help="integer samples per second for grid output")
     args = parser.parse_args()
 
-    signal = load_audio(args.audio)
-    if args.seconds:
-        signal = signal[: int(args.seconds * 44100)]
-    duration = len(signal) / 44100.0
-    beats = detect(signal, args.model, args.chunk_seconds)
-    result = {
-        "model": args.model,
-        "duration": duration,
-        "count": int(len(beats)),
-        "first": float(beats[0, 0]) if len(beats) else None,
-        "last": float(beats[-1, 0]) if len(beats) else None,
-        "beats_per_bar": 4,
-        "beats": beats.tolist(),
-    }
-    if args.grid and len(beats) > 1:
-        result["grid"] = constant_grid(beats, duration, unit=args.grid_unit)
-        result["grid"]["unit"] = args.grid_unit
+    result = analyze_file(args.audio, args.model, args.chunk_seconds, args.seconds,
+                          args.mode, args.grid_unit, args.grid)
     summary = {k: v for k, v in result.items() if k not in ("beats", "grid")}
     if "grid" in result:
         summary["grid"] = {k: v for k, v in result["grid"].items() if k != "beats"}

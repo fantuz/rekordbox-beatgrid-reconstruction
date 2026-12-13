@@ -39,8 +39,8 @@ What is not reconstructed
 -------------------------
 How ``pos`` itself is produced from audio (``createBeatData``,
 ``findBeatPositionForBeat``, ``offsetBeatPosition`` in ``BeatAnalyzer_2_0``) is
-still open, so ``detect.constant_grid`` feeds a fitted lattice into the
-functions below. The encoding is exact; the grid parameters are not.
+still open. Legacy mode uses a fitted lattice and normal mode estimates
+sample positions from the audio. Neither establishes vendor parity.
 """
 
 from __future__ import annotations

@@ -71,7 +71,15 @@ jobs:
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             case "$RUNNER_OS" in
-              Linux) sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg ;;
+              Linux)
+                # FFmpeg comes from Ubuntu. Ignore unrelated third-party feeds
+                # for these two commands only, keeping signature checks enabled.
+                sources=/etc/apt/sources.list.d/ubuntu.sources
+                if [[ ! -s "$sources" ]]; then sources=/etc/apt/sources.list; fi
+                repo=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=-)
+                sudo apt-get "${repo[@]}" update
+                sudo apt-get "${repo[@]}" install -y --no-install-recommends ffmpeg
+                ;;
               macOS)
                 # Keep Intel CI within the job budget even without Homebrew bottles.
                 if [[ "$RUNNER_ARCH" == "X64" ]]; then
@@ -102,6 +110,19 @@ jobs:
           ffprobe -version
       - run: python -m unittest discover -s tests -p "test_*.py" -v
       - run: python writer.py
+      - name: Check out the Prolink wire encoder for the offline comparison
+        if: runner.os == 'Linux'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: fantuz/prolink
+          ref: bd2dd5c4865ea0647937a37e6eb78af18c6e7a93 # 0.7.1 source
+          persist-credentials: false
+          path: prolink-reference
+          sparse-checkout: crates/prolink-proto/src/analysis.rs
+          sparse-checkout-cone-mode: false
+      - name: Compare the two public grids and signed edits with Prolink
+        if: runner.os == 'Linux'
+        run: python tests/verify_prolink.py prolink-reference
 
   regressions:
     name: regressions

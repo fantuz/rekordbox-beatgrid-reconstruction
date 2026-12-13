@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beatgrid Studio · fantuz</title>
+<meta name="description" content="Inspect and hear beat markers over a waveform. Try a drum loop, load local audio, or compare detect.py beat and constant-grid exports.">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--fg:#f4f1f8;--mut:#b5b1c2;--bg:#111117;--pane:#1b1a23;--line:#363440;--vio:#bda6ff;--lime:#d6fc75;font:16px 'Segoe UI',Arial,sans-serif}
+body{margin:0;background:var(--bg);color:var(--fg)}
+main,nav,footer{width:min(1180px,92%);margin:auto}
+nav,footer,.row,.head,.source,.strip{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+nav,footer{font-size:14px;color:var(--mut);padding:22px 0}
+nav{border-bottom:1px solid var(--line)}
+footer{border-top:1px solid var(--line);margin-top:32px}
+a{color:inherit;text-decoration:none}a:hover{color:var(--lime)}
+nav a:first-child{font-weight:650;color:var(--fg)}
+.head{margin:36px 0 28px}
+h1{font-size:clamp(34px,5vw,60px);line-height:1;margin:0;letter-spacing:-.06em;font-weight:620}
+h1 span{color:var(--vio)}
+p{margin:10px 0 0;color:var(--mut);line-height:1.55}
+button,select,input{font:inherit;accent-color:var(--lime)}
+button,select{cursor:pointer;border:1px solid #474553;border-radius:8px;background:#272631;color:var(--fg);padding:0 15px;font-size:14px;font-weight:550;min-height:42px}
+button:hover,select:hover{border-color:var(--vio);background:#322f40}
+button:disabled{opacity:.42;cursor:default}
+:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+button.primary{background:var(--vio);border-color:transparent;color:#171227}
+button.play{background:var(--lime);border:none;color:#191923;min-width:100px}
+.primary:hover,.play:hover{filter:brightness(1.09)}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.mono,.label,output,time{font-family:Consolas,'Courier New',monospace;font-variant-numeric:tabular-nums}
+.label{color:var(--mut);text-transform:uppercase;font-size:12px;letter-spacing:.11em}
+.deck,.panel{background:var(--pane);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.source{padding:20px 24px}
+.source strong{display:block;font-size:19px;font-weight:550;overflow-wrap:anywhere;margin-top:4px}
+.source>div{max-width:100%}
+#badge{color:var(--lime)}
+#clock{color:var(--fg);font-size:22px;letter-spacing:-.04em}
+#duration{color:var(--mut)}
+.view{background:#121219;border-block:1px solid var(--line);position:relative}
+canvas{width:100%;height:clamp(200px,29vh,335px);display:block;cursor:crosshair;touch-action:pan-y}
+#overview{height:60px;border-top:1px solid var(--line);cursor:pointer}
+.strip{padding:16px 24px}
+.strip label{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+.practice{border-top:1px solid var(--line);background:#181720}
+.practice button{padding:0 12px;min-width:42px}
+.practice button[aria-pressed=true]{color:#191923;background:var(--vio);border-color:var(--vio)}
+#repeatInfo{flex:1;min-width:175px;color:var(--mut);font-size:14px}
+#repeatInfo.active{color:var(--vio);font-variant-numeric:tabular-nums}
+#stepBack,#stepForward{padding:0 9px}
+input[type=checkbox]{width:17px;height:17px}
+input[type=range]{max-width:100px}
+.panels{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin:16px 0}
+.panel{padding:22px}
+.panel .row+.row{margin-top:15px}
+.value{font:24px Consolas,monospace;color:var(--vio)}
+.numb{background:var(--bg);color:var(--fg);font:18px Consolas,monospace;padding:9px 2px 9px 9px;border:1px solid #484553;border-radius:8px;width:104px}
+#offset{min-width:79px;text-align:center}
+#summary,#status,.note{font-size:14px;line-height:1.5;color:var(--mut)}
+#status{color:var(--lime);overflow-wrap:anywhere}
+#summary{overflow-wrap:anywhere;margin-top:13px}
+details{margin-top:18px;padding:16px 0;color:var(--mut);line-height:1.6}
+summary{cursor:pointer;color:var(--fg);font-weight:550}
+details a{text-decoration:underline}
+code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--vio);overflow-wrap:anywhere;font-size:14px}
+@media(max-width:840px){.panels{grid-template-columns:1fr}.head{margin-top:24px}.strip,.panel,.source{padding:15px}.controls{gap:6px}button,select{padding:0 11px}.strip{gap:16px}}
+@media(max-width:480px){.head p{font-size:14px}.strip{padding:12px}.strip .controls{width:100%;justify-content:space-between}.source strong{font-size:16px}.source{gap:9px}.panel .row{gap:8px}.panel button{padding:0 10px}.label{font-size:11px}#clock{font-size:18px}input[type=range]{width:78px}.strip.practice{gap:10px}.practice button{padding:0 8px;min-width:34px}.practice .label{letter-spacing:.03em}.practice #repeatInfo{font-size:13px}.strip label{gap:3px}.strip button.play{min-width:85px}}
+@media(max-width:360px){.strip select{padding:0 5px;font-size:13px}.strip input[type=range]{width:60px}.strip label{font-size:13px}.practice .controls{gap:3px}.practice button{font-size:13px}.practice #repeatInfo{font-size:12px}}
+.adaptive{border-top:1px solid var(--line);padding:15px 24px}
+.adaptive .row{gap:10px}
+#trend{height:70px;margin-top:10px;background:#121219;border-radius:8px}
+#trend[hidden],#bpmNow[hidden]{display:none}
+#bpmNow{color:var(--lime);font-size:18px}
+#advice{margin-top:8px}
+@media(max-width:480px){.adaptive{padding:12px}.adaptive button{font-size:13px;padding:0 9px}}
+</style>
+</head>
+<body>
+<nav><a href="https://fantuz.github.io/">← fantuz &nbsp; / &nbsp; Browser Studio</a><a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction">GitHub ↗</a></nav>
+<main>
+<div class="head">
+<div><h1>Beatgrid <span>Studio</span></h1><p>Open up to 12 hours of audio. Files stay in this browser.</p></div>
+<div class="controls"><button id="demo">Demo</button><button id="audioBtn" class="primary">＋ Audio</button><button id="jsonBtn">Import JSON</button></div>
+</div>
+<input id="audio" type="file" hidden accept="audio/*"><input id="json" type="file" hidden accept=".json,application/json">
+<section class="deck" aria-label="Player">
+<div class="source"><div><div class="label" id="badge"></div><strong id="title"></strong></div>
+<div class="mono"><time id="clock">00:00.000</time> / <time id="duration"></time></div></div>
+<div class="view">
+<canvas id="wave" aria-label="Zoomed waveform, numbered beats and highlighted downbeats. Click to seek."></canvas>
+<canvas id="overview" aria-label="Full track waveform. Click to seek."></canvas>
+</div>
+<div class="strip">
+<div class="controls"><button id="rew" aria-label="Return to start" title="Return to start">|◀</button><button class="play" id="play">▶ Play</button>
+<label><input id="click" type="checkbox" checked>Click</label><label><input id="loop" type="checkbox">Loop</label></div>
+<div class="controls"><label>Level <input type="range" id="level" min="0" max="1" step=".01" value=".62"></label>
+<select id="rate" aria-label="Playback speed" title="Playback speed and pitch"><option value=".5">0.5×</option><option value=".75">0.75×</option><option value=".9">0.9×</option><option value="1" selected>1×</option><option value="1.1">1.1×</option><option value="1.25">1.25×</option></select>
+<select id="zoom" aria-label="View width"><option value=".5">0.5 sec</option><option value="1">1 sec</option><option value="2">2 sec</option><option value="4">4 sec</option><option value="8" selected>8 sec</option><option value="16">16 sec</option><option value="32">32 sec</option></select></div>
+</div>
+<div class="strip practice">
+<div id="repeat" class="controls" role="group" aria-label="Repeat beats"><span class="label">Beat loop</span>
+<button data-beats="1" aria-pressed="false">1</button><button data-beats="2" aria-pressed="false">2</button><button data-beats="4" aria-pressed="false">4</button><button data-beats="8" aria-pressed="false">8</button><button data-beats="16" aria-pressed="false">16</button></div>
+<span id="repeatInfo" role="status">Select a length to repeat from the current beat.</span>
+<div class="controls"><button id="stepBack" aria-label="Previous beat">← Beat</button><button id="stepForward" aria-label="Next beat">Beat →</button><button id="anchor" title="Place beat one of the local grid at the playhead">Set beat 1 here</button></div>
+</div>
+<section class="adaptive" aria-label="WebAssembly tempo analysis">
+<div class="row">
+<span class="label">Adaptive tempo · WebAssembly</span>
+<span id="bpmNow" class="mono" hidden></span>
+<div class="controls"><button id="tempoDemo">120 → 100 demo</button><button class="primary" id="scan">Analyse tempo</button></div>
+</div>
+<div id="advice" class="note" role="status"></div>
+<canvas id="trend" hidden aria-label="Local tempo over time. Click to seek."></canvas>
+</section>
+</section>
+<div class="panels">
+<section class="panel" aria-label="Grid controls">
+<div class="row"><label class="label" for="mode">Beat source</label><select id="mode"><option value="local">Local grid</option><option value="beats" disabled>Detected beats</option><option value="grid" disabled>Fitted grid</option><option value="adaptive" disabled>Adaptive grid</option></select></div>
+<div class="row"><label for="tempo" class="label">Tempo · BPM</label><div class="controls"><button id="half" aria-label="Halve tempo">½</button><input class="numb" type="number" min="20" max="400" step="0.01" id="tempo"><button id="double" aria-label="Double tempo">×2</button><button id="tap">Tap</button></div></div>
+<div class="row"><span class="label">Nudge</span><div class="controls"><button id="back" aria-label="Shift earlier by 5 milliseconds">−5</button><output id="offset">0 ms</output><button id="forward" aria-label="Shift later by 5 milliseconds">+5</button><button id="reset">Reset</button></div></div>
+</section>
+<section class="panel" aria-label="Beat information">
+<div class="row"><div><div class="label">Beats</div><output class="value" id="count"></output></div><div><div class="label">Downbeats</div><output class="value" id="down"></output></div><button id="save">Export JSON ↓</button></div>
+<div id="summary"></div><p class="note">Green lines mark beat one. Click either waveform to seek. Space plays or pauses. Use ← and → to step between beats.</p>
+</section>
+</div>
+<div id="status" role="status"></div><div id="progress" class="note"></div>
+<details><summary>How to adjust and practise a section</summary>
+<p>Pause at a downbeat and zoom to 0.5 seconds for fine positioning. In Local grid, choose <strong>Set beat 1 here</strong> to align the entire grid to the playhead. Tempo changes pivot around that point. Reset restores the original estimate.</p>
+<p>Choose 1, 2, 4, 8 or 16 beats to repeat a section from the current beat. Press the active length again to release it. Seeking outside a section or editing the grid clears the beat loop. The Loop checkbox repeats the entire track instead.</p>
+<p>The speed selector changes playback speed and pitch together on supported browsers. Grid times and exports stay at the original tempo. Streamed audio may briefly pause when returning to the start of a loop.</p>
+</details>
+<details><summary>How to compare adaptive and reconstructed grids</summary>
+<p>Choose <strong>120 → 100 demo</strong> or open a decoded track and choose <strong>Analyse tempo</strong>. Click the curve to seek. The green readout shows the local BPM at the playhead. The tempo field shows the average. Switch Beat source to Local grid to hear the difference.</p>
+<p>The adaptive scan uses the first decoded channel, eight-second pulse windows and nearby beat intervals. It measures changes in pulse and builds a browser estimate from attacks. Beat one starts at the first retained attack. Ambiguous rhythms and weak attacks can produce missing beats or incorrect bar positions.</p>
+<p>For the full neural detector or streamed files, open the audio first, then import JSON from the <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction#usage">Python detector</a>. Choose Detected beats for the original observations or Fitted grid for refined timing. Without matching audio you can still audition the markers with the click.</p>
+<code>python detect.py track.mp3 --mode dynamic --grid --json beats.json</code>
+<p>The browser’s local grid uses a simple pulse estimate for steady 4/4 music. It can miss the downbeat, follow half time or drift. Adjust the tempo and nudge the grid by ear. The neural detector runs separately in Python. This site contains no model weights.</p>
+<p>Audio plays from your device with no upload or fixed file-size limit. The timeline supports up to 12 hours, depending on browser and codec support. Large files stream locally to keep memory use down. For full waveform analysis on long sets, use standard PCM WAV. With other long tracks you can still play, seek, tap the tempo and import markers.</p>
+<p>Export saves the displayed beat times in seconds and their positions within the bar. It does not modify audio or rekordbox databases. Import accepts detector JSON up to 32 MiB and 300,000 beats per grid.</p>
+</details>
+</main>
+<footer><span>Beatgrid Reconstruction · Browser edition</span><a href="https://fantuz.github.io/">More tools ↗</a></footer>
+<script>
+'use strict';
+/* TEMPO_ADAPTER */
+const $=id=>document.getElementById(id), mode=$('mode'), clamp=(x,a,b)=>Math.min(b,Math.max(x,a));
+const MAX_TIME=12*3600, MAX_BEATS=300000, MiB=1024*1024;
+let media=null,mediaNode=null,waiting=false,overview=[],pending=null;
+let rate=1,anchor=null,repeat=null,nextPass=0;
+let ctx,master,track=null,position=0,start=0,running=false,node,timer,next=0,ticks=[],active=[],total=16,bpm=120,phase=0,shift=0,base=120,sets={},first=0,last=8,peaks=[],taps=[],fileName='',generation=0;
+function context(){
+ if(!ctx){ctx=new AudioContext();master=ctx.createGain();master.gain.value=+$('level').value;master.connect(ctx.destination)}
+ return ctx
+}
+function demo(){
+ generation++;pending?.();pause();
+ const rate=24000,a=new AudioBuffer({length:16*rate,sampleRate:rate,numberOfChannels:1}),d=a.getChannelData(0);
+ let seed=19;
+ for(let i=0;i<d.length;i++){
+  let t=i/rate, b=Math.floor(t*2),u=t%0.5,h=t%0.25,s=t%2;
+  seed=(seed*16807)%2147483647;let noise=seed/1073741824-1;
+  const kick=.7*Math.exp(-u*13)*Math.sin(6.283*(53*u+2.45*(1-Math.exp(-42*u))));
+  const hat=(h===u?.11:.23)*noise*Math.exp(-h*64);
+  const snare=b%2?.35*noise*Math.exp(-u*21):0;
+  const bass=.21*Math.sin(6.283*[55,65.406,49,73.416][Math.floor(t/2)%4]*s)*Math.exp(-h*9)*(h===u?.2:1);
+  d[i]=kick+hat+snare+bass+.16*noise*Math.exp(-s*8)
+ }
+ load(a,'Signal Path · 8-bar drum loop',120,0,'Synthesized demo')
+}
+function estimate(a){
+ const data=a.getChannelData(0),step=Math.floor(a.sampleRate/200),fps=a.sampleRate/step,n=Math.floor(Math.min(data.length,90*a.sampleRate)/step);
+ if(n<600)return [120,0,false];
+ const e=new Float32Array(n);let last=0,peak=0;
+ for(let i=0;i<n;i++){let power=0;for(let k=i*step;k<(i+1)*step;k+=3)power+=data[k]*data[k];
+ const v=Math.sqrt(power); e[i]=Math.max(0,v-last);last=v;peak=Math.max(peak,e[i])}
+ if(peak<.0001)return [120,0,false];
+ function corr(lag){let sum=0;for(let i=lag;i<n;i++)sum+=e[i]*e[i-lag];return sum/(n-lag)}
+ let best=0,p=100;
+ for(let i=Math.round(fps*60/175);i<=Math.ceil(fps*60/80);i++){
+ const v=corr(i)+.5*corr(i*2)+.2*corr(i*3);
+ if(v>best){best=v;p=i}}
+ if(!best)return [120,0,false];
+ let beat=p,top=0,off=0;
+ for(let q=p-1;q<=p+1;q+=.05){
+ let bins=new Float32Array(Math.round(q));
+ for(let i=0;i<n;i++)bins[Math.floor(i%q)%bins.length]+=e[i];
+ for(let j=0;j<bins.length;j++){let v=bins[j]+.6*(bins[(j+1)%bins.length]+bins[(j+bins.length-1)%bins.length]);if(v>top){top=v;beat=q;off=j}}
+ }
+ return [Math.round(fps*6000/beat)/100,off/fps,true]
+}
+function dispose(a){
+ const url=a.src;a.pause();a.removeAttribute('src');a.load();URL.revokeObjectURL(url)
+}
+function load(a,name,speed,offset,kind){
+ pause();anchor=null;rate=1;$('rate').value='1';setRepeat(null);
+ if(media){media.onplaying=media.onwaiting=media.onerror=media.onended=null;mediaNode?.disconnect();dispose(media);mediaNode=null}
+ media=a instanceof HTMLMediaElement?a:null;
+ if(media){
+  media.onplaying=()=>{if(running&&waiting){waiting=false;reschedule()}};
+  media.onwaiting=()=>{waiting=true;clearTicks()};
+  media.onended=()=>{if(running){pause();position=total;if(repeat||$('loop').checked)play()}};
+  media.onerror=()=>{pause();$('status').textContent='Playback stopped. This browser could not read the track.'};
+ }
+ position=0;track=a;total=a.duration;fileName=kind==='Synthesized demo'?'':name;sets={};phase=offset;base=bpm=speed;shift=0;taps=[];
+ $('badge').textContent=kind;$('title').textContent=name;$('status').textContent='';$('progress').textContent='';
+ mode.value='local';mode.options[1].disabled=mode.options[2].disabled=true;resetAnalysis();makePeaks();rebuild()
+}
+function makePeaks(){
+ peaks=[];overview=[];if(!track||media)return;
+ const samples=track.getChannelData(0),step=Math.max(1,Math.floor(samples.length/16000));
+ for(let i=0;i<samples.length;i+=step){let v=0;for(let j=i;j<Math.min(i+step,samples.length);j+=2)v=Math.max(v,Math.abs(samples[j]));peaks.push(Math.min(1,v))}
+}
+function rebuild(){
+ setRepeat(null);
+ let list=[],local=mode.value==='local';
+ if(local){
+  const origin=anchor??phase,period=60/bpm;
+  for(let i=Math.ceil(-(origin+shift)/period-1e-8);origin+i*period+shift<total;i++){
+   list.push([origin+i*period,((i%4)+4)%4+1])
+  }
+ }
+ else{list=sets[mode.value];bpm=Math.round((list.length-1)*6000/(list.at(-1)[0]-list[0][0]))/100}
+ active=list.map(([t,b])=>[Math.round((t+shift)*1e6)/1e6,b]).filter(([t])=>t>=0&&t<total);
+ $('count').textContent=active.length;$('down').textContent=active.filter(x=>x[1]===1).length;
+ $('tempo').value=bpm;for(let id of ['tempo','tap','half','double'])$(id).disabled=!local;
+ $('anchor').disabled=!local;
+ for(let button of $('repeat').querySelectorAll('button'))button.disabled=active.length<+button.dataset.beats;
+ $('offset').textContent=Math.round(shift*1000)+' ms';$('duration').textContent=format(total);
+ $('save').disabled=active.length<2;
+ const sourceName={beats:'Imported beats',grid:'Fitted grid from microsecond positions',adaptive:'Adaptive grid from local attacks'};
+ $('summary').textContent=local?(anchor===null?'Adjustable 4/4 grid. Tap at least three times to set the tempo.':'Beat 1 anchored at '+format(anchor)+' before nudging. Reset restores the original grid.'):sourceName[mode.value]+' · average tempo shown. Switch to Local grid for manual tempo.';
+ $('trend').hidden=$('bpmNow').hidden=!selectedCurve();
+ reschedule();draw()
+}
+// Web Audio loops on the sample clock. Keep an unwrapped time for scheduling
+// clicks across the next loop boundary, even before the playhead wraps.
+function elapsed(){return media?media.currentTime:(ctx.currentTime-start)*rate}
+function now(){
+ if(!running)return position;
+ const t=elapsed();
+ return repeat&&!media&&t>=repeat.end?repeat.begin+(t-repeat.begin)%repeat.length:clamp(t,0,total)
+}
+function setRepeat(section){
+ const restart=running&&repeat!==section;
+ if(restart)pause();
+ repeat=section;
+ if(section)$('loop').checked=false;
+ for(let b of $('repeat').querySelectorAll('button'))b.setAttribute('aria-pressed',section?.beats===+b.dataset.beats);
+ $('repeatInfo').classList.toggle('active',!!section);
+ $('repeatInfo').textContent=section?format(section.begin)+' – '+format(section.end)+' · Press again to exit':'Select a length to repeat from the current beat.';
+ if(restart)play()
+}
+function loopBeats(beats){
+ if(repeat?.beats===beats){setRepeat(null);draw();return}
+ const from=repeat?.from??clamp(beatIndex(now()+.000001)-1,0,active.length-1);
+ const begin=active[from][0],to=from+beats;
+ const end=active[to]?.[0]??Math.min(total,active.at(-1)[0]+60/bpm);
+ if(to>active.length||end-begin<.05){
+  $('repeatInfo').textContent='Choose a shorter loop or an earlier beat.';return
+ }
+ const on=running;pause();setRepeat({from,beats,begin,end,length:end-begin});
+ position=begin;if(on)play();draw()
+}
+function pause(){if(!running)return;position=now();running=false;clearInterval(timer);media?.pause();if(node)node.stop();node=null;clearTicks();$('play').textContent='▶ Play';draw()}
+function play(){
+ context();ctx.resume();if(running)return;
+ if(repeat&&(position<repeat.begin||position>=repeat.end))position=repeat.begin;
+ if(position>=total)position=0;
+ running=true;start=ctx.currentTime-position/rate;
+ if(media){
+  if(!mediaNode){mediaNode=ctx.createMediaElementSource(media);mediaNode.connect(master)}
+  media.preservesPitch=false;media.playbackRate=rate;
+  waiting=true;media.currentTime=position;
+  const playing=media;media.play().catch(e=>{if(playing===media&&e.name!=='AbortError'){pause();$('status').textContent='Playback failed. '+e.message}})
+ }else if(track){
+  node=ctx.createBufferSource();node.buffer=track;node.playbackRate.value=rate;
+  if(repeat){node.loop=true;node.loopStart=repeat.begin;node.loopEnd=repeat.end}
+  node.connect(master);node.start(0,position)
+ }
+ $('play').textContent='Ⅱ Pause';reschedule();timer=setInterval(schedule,25)
+}
+function seek(x){
+ const on=running;pause();position=clamp(x,0,total);
+ if(repeat&&(position<repeat.begin||position>=repeat.end))setRepeat(null);
+ if(on&&position<total)play();draw()
+}
+function clearTicks(){for(let tick of ticks)tick.stop();ticks=[]}
+function beatIndex(t){
+ let lo=0,hi=active.length;
+ while(lo<hi){const m=(lo+hi)>>1;if(active[m][0]<t)lo=m+1;else hi=m}
+ return lo
+}
+function reschedule(){
+ if(!running)return;
+ clearTicks();next=beatIndex(now()-.01);
+ nextPass=0;
+ if(repeat){
+  next=Math.max(repeat.from,next);
+  if(!media)nextPass=Math.max(0,Math.floor((elapsed()-repeat.begin)/repeat.length))
+ }
+ schedule()
+}
+function schedule(){
+ if(!running||(media&&(waiting||media.seeking)))return;
+ const t=elapsed();
+ if(media&&repeat&&t>=repeat.end){seek(repeat.begin);return}
+ if(!repeat&&t>=total){pause();if($('loop').checked)play();return}
+ if(!$('click').checked)return;
+ if(repeat&&!media&&t>=repeat.end+(nextPass+1)*repeat.length){
+  nextPass=Math.floor((t-repeat.begin)/repeat.length);next=repeat.from
+ }
+ while(true){
+ if(repeat&&next>=repeat.from+repeat.beats){
+  if(media)break;
+  next=repeat.from;nextPass++
+ }
+ if(next>=active.length)break;
+ const [sec,b]=active[next],delta=(sec+nextPass*(repeat?.length??0)-t)/rate;
+ if(delta>=.13)break;
+ next++;if(delta<-.03)continue;
+ let osc=ctx.createOscillator(),amp=ctx.createGain(),when=ctx.currentTime+Math.max(0,delta);
+ osc.frequency.value=b===1?1550:930;amp.gain.setValueAtTime(.44,when);amp.gain.exponentialRampToValueAtTime(.0001,when+.065);
+ osc.connect(amp);amp.connect(master);osc.start(when);osc.stop(when+.07);ticks.push(osc);osc.onended=()=>{ticks=ticks.filter(x=>x!==osc)}
+ }
+}
+function format(s){let v=Math.round(1000*s),hours=Math.floor(v/3600000);return (hours?hours+':':'')+String(Math.floor(v/60000)%60).padStart(2,'0')+':'+String(Math.floor(v/1000)%60).padStart(2,'0')+'.'+String(v%1000).padStart(3,'0')}
+function paint(id,a,b,pos,small){
+ const el=$(id),w=el.clientWidth,h=el.clientHeight,scale=Math.min(2,devicePixelRatio||1);
+ if(!w)return;
+ if(el.width!==Math.round(w*scale)||el.height!==Math.round(h*scale)){el.width=Math.round(w*scale);el.height=Math.round(h*scale)}
+ const c=el.getContext('2d'),x=t=>(t-a)*w/(b-a);c.setTransform(scale,0,0,scale,0,0);c.clearRect(0,0,w,h);
+ if(repeat){
+  const left=x(repeat.begin),right=x(repeat.end);
+  c.fillStyle='#a682ff38';c.fillRect(left,0,Math.max(2,right-left),h);
+  c.fillStyle='#bda6ff';c.fillRect(left,0,right-left,3);c.fillRect(left,0,2,h);c.fillRect(right-2,0,2,h)
+ }
+ if(!small){c.fillStyle='#23222d';for(let i=1;i<=7;i++)c.fillRect(0,h*i/8,w,1);
+ c.font='12px Consolas,monospace';c.textAlign='left';
+ let space=-60;
+ for(let i=Math.ceil(a);i<b;i++){if(x(i)<space+68)continue;space=x(i);c.fillStyle='#9996ac';c.fillText(format(i).split('.')[0],x(i)+4,h-9)}}
+ const points=small&&overview.length?overview:peaks;
+ if(points.length){
+ const size=points.length/total;
+ for(let i=0;i<w;i++){
+ let k=(a+(b-a)*i/w)*size,acc=0;
+ for(let j=Math.floor(k);j<Math.min(points.length,k+size*(b-a)/w);j++)acc=Math.max(acc,points[j]);
+ let height=Math.max(1,Math.pow(acc,.7)*h*.76);
+ c.fillStyle=small?'#89819f':i<x(pos)?'#9678ec':'#c8b7ff';c.fillRect(i,h/2-height/2,1,height)
+ }}
+ if(small){c.fillStyle='#d9caff2b';c.fillRect(x(first),0,x(last)-x(first),h);c.strokeStyle='#bda6ff';c.strokeRect(x(first)+.5,.5,Math.max(1,x(last)-x(first)-1),h-1)}
+ else{
+ let prev=-50;
+ for(let i=beatIndex(a);i<active.length;i++){
+ const [t,beat]=active[i];if(t>=b)break;
+ let left=Math.floor(x(t)),down=beat===1;
+ c.fillStyle=down?'#d6fc75':'#ffffff47';c.fillRect(left,0,down?2:1,h-26);
+ if(left-prev>=20||down){c.fillStyle=down?'#d6fc75':'#c5c1d3';c.fillText(beat,left+4,17);prev=left}
+ }
+ }
+ c.fillStyle='#ff825e';let p=Math.min(w-2,Math.floor(x(pos)));c.fillRect(p,0,2,h);
+ if(!small){c.beginPath();c.moveTo(p-6,0);c.lineTo(p+1,10);c.lineTo(p+8,0);c.fill()}
+}
+function draw(){
+ const t=now(),span=Math.min(total,+$('zoom').value);
+ first=clamp(t-span*.28,0,total-span);last=first+span;
+ $('clock').textContent=format(t);paint('wave',first,last,t,false);paint('overview',0,total,t,true);
+ if(selectedCurve())paintTempo(t)
+}
+function animate(){if(running)draw();requestAnimationFrame(animate)}
+function speed(n){if(Number.isFinite(n)&&n>=20&&n<=400)bpm=Math.round(n*100)/100;rebuild()}
+$('play').onclick=()=>running?pause():play();$('rew').onclick=()=>seek(0);$('demo').onclick=demo;
+$('click').onchange=reschedule;$('level').oninput=()=>{if(ctx)master.gain.value=+$('level').value};
+$('loop').onchange=()=>{if($('loop').checked){setRepeat(null);draw()}};
+$('repeat').onclick=e=>{if(e.target.dataset.beats)loopBeats(+e.target.dataset.beats)};
+$('rate').onchange=()=>{const on=running;pause();rate=+$('rate').value;if(on)play()};
+$('stepBack').onclick=()=>seek(active[beatIndex(now()-.01)-1]?.[0]??0);
+$('stepForward').onclick=()=>seek(active[beatIndex(now()+.01)]?.[0]??total);
+$('anchor').onclick=()=>{
+ const t=now();
+ if(t>=total){$('status').textContent='Seek to a point within the track to set beat one.';return}
+ anchor=t;shift=0;rebuild()
+};
+$('zoom').onchange=draw;window.onresize=draw;
+for(let id of ['wave','overview'])$(id).onclick=e=>{let f=e.offsetX/$(id).clientWidth;seek(id==='wave'?first+(last-first)*f:total*f)};
+$('tempo').onchange=e=>speed(+e.target.value);$('double').onclick=()=>speed(bpm*2);$('half').onclick=()=>speed(bpm/2);
+$('tap').onclick=()=>{let t=performance.now();if(t-taps.at(-1)>3000)taps=[];taps.push(t);taps=taps.slice(-8);if(taps.length>=3)speed(60000*(taps.length-1)/(t-taps[0]))};
+$('back').onclick=()=>{shift-=.005;rebuild()};$('forward').onclick=()=>{shift+=.005;rebuild()};
+$('reset').onclick=()=>{bpm=base;anchor=null;shift=0;taps=[];rebuild()};mode.onchange=$('reset').onclick;
+document.addEventListener('keydown',e=>{
+ if(e.target.closest('input,select,summary,a')||(e.code==='Space'&&e.target.closest('button')))return;
+ if(e.code==='Space'){e.preventDefault();$('play').click()}
+ if(e.key==='ArrowRight'){e.preventDefault();$('stepForward').click()}
+ if(e.key==='ArrowLeft'){e.preventDefault();$('stepBack').click()}
+});
+// Read only container metadata before deciding whether to decode or stream.
+function probe(file){
+ return new Promise((resolve,reject)=>{
+  const a=new Audio();a.preload='metadata';a.src=URL.createObjectURL(file);
+  const finish=error=>{
+   clearTimeout(timeout);pending=null;a.onloadedmetadata=a.onerror=null;
+   if(error){dispose(a);reject(Error(error))}else resolve(a)
+  };
+  const timeout=setTimeout(()=>finish('Timed out reading audio metadata.'),30000);
+  pending=()=>finish('Cancelled.');
+  a.onloadedmetadata=()=>finish();
+  a.onerror=()=>finish('Try a browser-supported audio format such as MP3 or PCM WAV.')
+ })
+}
+async function wavLayout(file,duration){
+ const head=new DataView(await file.slice(0,65536).arrayBuffer());
+ const tag=i=>String.fromCharCode(...new Uint8Array(head.buffer,i,4));
+ if(head.byteLength<44||tag(0)!=='RIFF'||tag(8)!=='WAVE')return;
+ let codec,bytes,rate,stride;
+ for(let i=12;i+8<=head.byteLength;){
+  const key=tag(i),size=head.getUint32(i+4,true);i+=8;
+  if(key==='fmt '&&size>=16&&i+size<=head.byteLength){
+   codec=head.getUint16(i,true);if(codec===65534&&size>=40)codec=head.getUint16(i+24,true);
+   rate=head.getUint32(i+4,true);stride=head.getUint16(i+12,true);bytes=head.getUint16(i+14,true)/8
+  }
+  if(key==='data'){
+   if(!((codec===1&&[1,2,3,4].includes(bytes))||(codec===3&&bytes===4)))return;
+   if(rate<8000||rate>384000||stride<bytes||stride>256||i+size>file.size)return;
+   const frames=Math.floor(size/stride);
+   if(Math.abs(frames/rate-duration)>.1)return;
+   return {codec,bytes,rate,stride,frames,offset:i}
+  }
+  i+=size+(size%2)
+ }
+}
+// Keep a first-channel preview for tempo estimation and a bounded peak pyramid.
+async function scanWav(file,layout,player,token){
+ const {codec,bytes,rate,stride,frames,offset}=layout;
+ const step=Math.max(1,Math.floor(rate/12000)),end=Math.min(frames,rate*90);
+ const sample=new Float32Array(Math.ceil(end/step));
+ const fine=new Float32Array(Math.min(4000000,Math.ceil(frames/rate*180)));
+ const coarse=new Float32Array(16000);
+ const chunk=Math.floor(2*MiB/stride);
+ let ready=false,previous=0;
+ for(let base=0;base<frames;base+=chunk){
+  const limit=Math.min(frames,base+chunk);
+  const view=new DataView(await file.slice(offset+base*stride,offset+limit*stride).arrayBuffer());
+  if(ready?media!==player:token!==generation)return;
+  for(let f=base;f<limit;f++){
+   const i=(f-base)*stride;
+   const v=codec===3?view.getFloat32(i,true):bytes===1?(view.getUint8(i)-128)/128:
+    bytes===2?view.getInt16(i,true)/32768:bytes===3?(view.getInt8(i+2)*65536+view.getUint16(i,true))/8388608:view.getInt32(i,true)/2147483648;
+   if(!Number.isFinite(v))continue;
+   if(f<end&&f%step===0)sample[f/step]=v;
+   const bin=Math.floor(f*fine.length/frames),peak=Math.min(1,Math.abs(v));
+   if(peak>fine[bin])fine[bin]=peak
+  }
+  if(!ready&&limit>=end){
+   const [speed,offset,ok]=estimate({sampleRate:rate/step,getChannelData:()=>sample});
+   load(player,file.name,speed,offset,ok?'Local WAV · estimated grid':'Local WAV · manual grid');
+   peaks=fine;overview=coarse;ready=true;
+   $('status').textContent=ok?'Tempo estimated from the first '+Math.ceil(end/rate)+' seconds.':'No clear pulse. Use Tap or import detector JSON.'
+  }
+  if(ready){
+   const stop=Math.floor(limit*fine.length/frames);
+   for(;previous<stop;previous++){
+    const k=Math.floor(previous*coarse.length/fine.length);
+    coarse[k]=Math.max(coarse[k],fine[previous])
+   }
+   $('progress').textContent=limit===frames?'':'Drawing waveform · '+Math.floor(limit*100/frames)+'%';
+   if(!running)draw()
+  }
+ }
+}
+async function openAudio(file,token){
+ $('status').textContent='Reading local audio…';
+ const player=await probe(file);
+ try{
+  if(token!==generation)return;
+  const duration=player.duration;
+  if(!Number.isFinite(duration)||duration<.1||duration>MAX_TIME)throw Error('Choose audio between 0.1 seconds and 12 hours.');
+  if(duration<=900&&file.size<=80*MiB){
+   $('status').textContent='Decoding audio and estimating tempo…';
+   let a;
+   try{a=await context().decodeAudioData(await file.arrayBuffer())}catch{/* Use the media player when buffer decoding is unavailable. */}
+   if(token!==generation)return;
+   if(a&&a.duration>=.1&&a.duration<=MAX_TIME){
+    const [speed,offset,ok]=estimate(a);load(a,file.name,speed,offset,ok?'Local estimate · 4/4':'Manual grid · default tempo');
+    $('status').textContent=ok?'Estimated from the first '+Math.ceil(Math.min(90,total))+' seconds. Verify the grid by ear or import detector JSON.':'No clear pulse. Use Tap or import detector JSON.';
+    return
+   }
+  }
+  const layout=await wavLayout(file,duration);
+  if(token!==generation)return;
+  if(layout){
+   $('status').textContent='Reading a WAV preview for tempo analysis…';
+   await scanWav(file,layout,player,token);
+   return
+  }
+  load(player,file.name,120,0,'Local stream · manual grid');
+  $('status').textContent='Streaming from your device without a waveform. Tap the tempo or import detector JSON. For full analysis of long sets, use PCM WAV.'
+ }finally{if(media!==player&&player.hasAttribute('src'))dispose(player)}
+}
+for(let id of ['audio','json']){
+ $(id+'Btn').onclick=()=>$(id).click();
+ $(id).onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;e.target.value='';const token=++generation;pending?.();pause();
+ try{
+ if(id==='audio'){
+ await openAudio(file,token)
+ }else{
+ if(file.size>32*MiB)throw Error('Select a JSON file up to 32 MiB.');
+ const data=JSON.parse(await file.text());if(token!==generation)return;
+ const valid=list=>Array.isArray(list)&&list.length>=2&&list.length<=MAX_BEATS&&list.every((pair,i)=>Array.isArray(pair)&&Number.isFinite(pair[0])&&pair[0]>=0&&pair[0]<MAX_TIME&&(!i||pair[0]>list[i-1][0])&&Number.isInteger(pair[1])&&pair[1]>=1&&pair[1]<=4);
+ const detected=data.beats,grid=Array.isArray(data.grid?.beats)&&data.grid.beats.length<=MAX_BEATS?data.grid.beats.map(x=>[x.us/1e6,x.bar]):null;
+ if(!valid(detected))throw Error('Expected at least two ordered [seconds, beat] pairs from detect.py.');
+ const len=Number.isFinite(data.duration)&&data.duration>detected.at(-1)[0]&&data.duration<=MAX_TIME?data.duration:Math.min(MAX_TIME,detected.at(-1)[0]+.5);
+ if(!track||!fileName){track=null;peaks=[];total=len;phase=0;base=bpm=120;$('title').textContent=file.name;$('click').checked=true}
+ $('badge').textContent=track?'Local audio + imported markers':'Imported markers · click only';
+ position=0;shift=0;sets={beats:detected,grid};resetAnalysis();mode.options[1].disabled=false;mode.options[2].disabled=!valid(grid);mode.value='beats';
+ if(!mode.options[2].disabled&&data.grid.beats.every(row=>Number.isInteger(row.bpm)&&row.bpm>0&&row.bpm<=65535)){
+  fittedResult={rows:grid,tempos:data.grid.beats.map(row=>row.bpm)};
+  setExtent(fittedResult);
+ }
+ $('status').textContent=file.name+' · '+(Math.abs(total-len)>.1?'Duration differs from audio. Only markers inside the track are shown.':valid(grid)?'Compare detected beats and fitted grid using Beat source.':'No fitted grid supplied.');
+ rebuild()
+ }
+ }catch(err){if(token===generation)$('status').textContent='Could not load file. '+err.message}
+ }
+}
+$('save').onclick=()=>{
+ const data={model:'browser-'+mode.value,duration:total,count:active.length,first:active[0][0],last:active.at(-1)[0],beats_per_bar:4,beats:active};
+ const curve=selectedCurve();
+ if(curve){
+  const markers=curve.rows.flatMap(([t,bar],i)=>{
+   const us=Math.round((t+shift)*1e6);
+   return us>=0&&us/1e6<total?[{us,bar,bpm:curve.tempos[i]}]:[]
+  });
+  data.grid={count:markers.length,beats:markers};
+  if(mode.value==='adaptive')data.analysis={mode:'browser-adaptive',recommendation:curve.recommendation};
+ }
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='beatgrid.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)
+};
+let tempoResult=null, fittedResult=null, scanId=0;
+function selectedCurve(){
+ return mode.value==='adaptive'?tempoResult:mode.value==='grid'?fittedResult:null;
+}
+function setExtent(result){
+ result.low=Infinity;result.high=0;
+ for(const bpm100 of result.tempos){
+  result.low=Math.min(result.low,bpm100/100);
+  result.high=Math.max(result.high,bpm100/100);
+ }
+}
+function resetAnalysis(){
+ scanId++;
+ tempoResult=fittedResult=null;
+ mode.options[3].disabled=true;
+ const supported=typeof WebAssembly!=='undefined' && track && !media && total>=8 && track.sampleRate<=192000;
+ $('scan').disabled=!supported;
+ $('advice').textContent=supported?
+   'Check for tempo changes across the track and build a second grid.':
+   'Requires WebAssembly and decoded audio from 8 seconds to 15 minutes, up to 80 MiB. For streamed sets, import detector JSON.';
+}
+async function analyse(){
+ if($('scan').disabled)return;
+ const id=++scanId;
+ pause();
+ $('scan').disabled=true;
+ $('advice').textContent='Loading the local tempo module…';
+ try{
+  const payload=Uint8Array.from(atob('TEMPO_MODULE'), c=>c.charCodeAt(0));
+  const {instance}=await WebAssembly.instantiate(payload);
+  if(id!==scanId)return;
+  const report=fraction=>{
+   if(id!==scanId)throw Error('Track changed');
+   $('advice').textContent='Listening for attacks · '+Math.round(fraction*100)+'%';
+  };
+  const result=await scanTempo(track.getChannelData(0), track.sampleRate, tempoEngine(instance.exports), report);
+  if(id!==scanId)return;
+  tempoResult=result;
+  setExtent(result);
+  sets.adaptive=result.rows;
+  mode.options[3].disabled=false;mode.value='adaptive';shift=0;
+  const resultLabel=result.strong<2?'Too few confident windows to classify tempo':
+    result.recommendation==='dynamic'?'Tempo changes detected':'Mostly steady pulse';
+  $('advice').textContent=resultLabel+' · '+result.low.toFixed(1)+'–'+result.high.toFixed(1)+
+    ' BPM. Choose Beat source to compare grids.';
+  rebuild();
+ }catch(error){
+  if(id===scanId)$('advice').textContent='Analysis unavailable. '+error.message;
+ }finally{
+  if(id===scanId)$('scan').disabled=false;
+ }
+}
+function paintTempo(time){
+ const {rows,tempos,low,high}=selectedCurve();
+ const el=$('trend'),w=el.clientWidth,h=el.clientHeight,c=el.getContext('2d');
+ const scale=Math.min(devicePixelRatio||1,2);
+ if(el.width!==Math.round(w*scale)||el.height!==Math.round(h*scale)){
+  el.width=Math.round(w*scale);el.height=Math.round(h*scale)
+ }
+ c.setTransform(scale,0,0,scale,0,0);
+ c.clearRect(0,0,w,h);
+ const x=t=>w*t/total,range=Math.max(5,high-low);
+ c.strokeStyle='#bda6ff';c.lineWidth=2;c.beginPath();
+ let first=0,end=rows.length;
+ while(first<end){
+  const k=(first+end)>>1;
+  if(rows[k][0]+shift<=time)first=k+1;else end=k;
+ }
+ const index=Math.max(0,first-1);
+ const step=Math.max(1,Math.floor(rows.length/(w*2)));
+ for(let i=0;i<rows.length;i+=step){
+  const t=rows[i][0]+shift;
+  const y=h/2-(tempos[i]/100-(high+low)/2)/range*(h-20);
+  if(i===0||rows[i][0]-rows[i-step][0]>1.1*step)c.moveTo(x(t),y);
+  else c.lineTo(x(t),y)
+ }
+ c.stroke();c.fillStyle='#d6fc75';c.fillRect(x(time),0,2,h);
+ const text=(tempos[index]/100).toFixed(1)+' BPM';
+ if($('bpmNow').textContent!==text)$('bpmNow').textContent=text;
+}
+$('trend').onclick=e=>seek(total*e.offsetX/$('trend').clientWidth);
+$('scan').onclick=analyse;
+$('tempoDemo').onclick=()=>{
+ generation++;pending?.();pause();
+ const rate=24000,a=new AudioBuffer({length:32*rate,sampleRate:rate,numberOfChannels:1}),d=a.getChannelData(0);
+ for(let i=0;i<58;i++){
+  const start=Math.round(rate*(i<32?.25+i*.5:16.25+(i-32)*.6));
+  for(let j=0;j<rate*.14;j++){
+   const t=j/rate;
+   d[start+j]=(i%4===0?.8:.5)*Math.sin(2*Math.PI*(62*t+2*(1-Math.exp(-45*t))))*Math.exp(-29*t)
+  }
+ }
+ load(a,'Tempo shift · 120 → 100 BPM',120,.25,'Synthesized demo');
+ analyse()
+};
+demo();animate();
+</script>
+</body>
+</html>

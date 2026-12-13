@@ -12,6 +12,14 @@ audio file.
 It is intended for interoperability and research. It is not affiliated with or
 endorsed by AlphaTheta/Pioneer DJ.
 
+## Beatgrid Studio in the browser
+
+[Beatgrid Studio](https://fantuz.github.io/rekordbox-beatgrid-reconstruction/)
+plays a track against a click and compares grids. The [browser source and build
+guide](web/README.md) include a WebAssembly port of the pulse estimate, tempo
+change test and local tempo labels. Try **120 → 100 demo** in a build from this
+branch. For full neural detection, run the Python CLI below and import its JSON.
+
 ## What rekordbox does
 
 The installed rekordbox 7 app contains:

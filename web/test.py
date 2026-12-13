@@ -1,14 +1,17 @@
-"""Run the browser algorithm against the native Python functions and fixtures."""
+"""Build Studio and test its packaged algorithm against native Python fixtures."""
+import argparse
+import base64
 from dataclasses import asdict
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 
 import numpy as np
 
-from build import WEB, compile_tempo
+from build import WEB, build
 
 sys.path[:0] = [str(WEB.parent), str(WEB.parent / "tests")]
 import adaptive
@@ -17,10 +20,15 @@ from test_focus import pulses
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--browser", action="store_true", help="also exercise the HTML in an offline browser")
+    args = parser.parse_args()
+    page = build()
+    payload, = re.findall(r"atob\('([A-Za-z0-9+/=]+)'\)", page.read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         module = root / "tempo.wasm"
-        compile_tempo(module)
+        module.write_bytes(base64.b64decode(payload, validate=True))
         cases = {"wasm": str(module), "intervals": [], "scans": []}
         for times in ([.25, .75, 1.25, 3.25, 5.25, 7.25, 9.25, 11.25, 11.95],
                       [.1, .6, 1.101, 1.6, 2.3, 3.0, 3.7, 4.4],
@@ -41,6 +49,15 @@ def main():
                     tempos=[[8, 120], [-8, 100 if variable else 120]],
                 ))
         subprocess.run(["node", str(WEB / "test.cjs")], input=json.dumps(cases), text=True, check=True)
+        if args.browser:
+            from detect import constant_grid
+
+            # Start on beat three and use a non-integral period to catch a reset
+            # of bar position or loss of microseconds in Studio's JSON path.
+            beats = [[0.125 + i * 60 / 127.4, (i + 2) % 4 + 1] for i in range(24)]
+            fixture = dict(duration=11.25, beats=beats, grid=constant_grid(beats, 11.25))
+            subprocess.run(["node", str(WEB / "test-studio.cjs"), str(page)],
+                           input=json.dumps(fixture), text=True, check=True)
 
 
 if __name__ == "__main__":

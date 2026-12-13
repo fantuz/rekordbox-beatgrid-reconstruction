@@ -20,6 +20,10 @@ guide](web/README.md) include a WebAssembly port of the pulse estimate, tempo
 change test and local tempo labels. Try **120 → 100 demo** in a build from this
 branch. For full neural detection, run the Python CLI below and import its JSON.
 
+To run Studio offline, download the **beatgrid-studio** artifact from a recent
+successful [Beatgrid checks run](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/beatgrid-checks.yml).
+Extract the archive and open `index.html` in a browser.
+
 ## What rekordbox does
 
 The installed rekordbox 7 app contains:

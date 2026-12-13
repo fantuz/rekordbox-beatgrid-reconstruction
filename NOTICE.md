@@ -43,7 +43,7 @@ See `models/README.md` and `models/LICENSE-CC-BY-NC-SA-4.0.txt`.
 ## Recordbox
 
 The focus window, beat-list conventions, transient refinement and sample clock
-selection follow the [Recordbox analysis modules](https://github.com/fantuz/recordbox/tree/d262e82/app/src/analysis).
+selection, dynamic window layout and MP3 header checks follow the [Recordbox analysis modules](https://github.com/fantuz/recordbox/tree/d262e82/app/src/analysis).
 The Python estimators use their own signal processing and heuristics.
 
 ```

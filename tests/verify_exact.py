@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -32,9 +33,21 @@ import detect  # noqa: E402
 REFERENCE = Path(__file__).resolve().parent / "reference"
 
 
-def generated_grid(folder, model, chunk_seconds, unit=None, mode="legacy"):
-    result = detect.analyze_file(folder / "audio.m4a", model, chunk_seconds,
-                                 mode=mode, grid_unit=unit)
+def recording(folder):
+    candidates = [p for p in folder.iterdir() if p.is_file() and p.stem == "audio"
+                  and p.suffix.lower() in {".m4a", ".mp3", ".wav", ".aiff", ".aif", ".flac"}]
+    if len(candidates) > 1:
+        raise ValueError(f"{folder.name}: multiple audio sources")
+    return candidates[0] if candidates else folder / "audio.m4a"
+
+
+def generated_grid(folder, model, chunk_seconds, unit=None, mode="legacy",
+                   timeline="decoder", report=None):
+    result = detect.analyze_file(recording(folder), model, chunk_seconds,
+                                 mode=mode, grid_unit=unit, timebase=timeline)
+    if report is not None:
+        report.update(analysis=result["analysis"], model=result["model"],
+                      grid_unit=result.get("grid", {}).get("unit", unit))
     grid = result.get("grid")
     if grid is None:
         empty = np.empty(0, dtype=np.int64)
@@ -47,7 +60,7 @@ def generated_grid(folder, model, chunk_seconds, unit=None, mode="legacy"):
 
 def compare(name: str, folder: Path, model: str, chunk_seconds: float,
             allow_millisecond: bool = False, *, grid_unit: int | None = None, mode: str = "legacy",
-            report: dict | None = None) -> bool:
+            timeline: str = "decoder", report: dict | None = None) -> bool:
     ref = read_grid(folder / "ANLZ.DAT", folder / "ANLZ.EXT")
     if report is not None:
         report.update(track=name, expected_count=len(ref.time_us), resolution_us=ref.resolution_us,
@@ -56,7 +69,7 @@ def compare(name: str, folder: Path, model: str, chunk_seconds: float,
     if not len(ref.time_us):
         print(f"{name}: empty reference grid, no beat timing to verify")
         return False
-    bars, bpms, actual_us = generated_grid(folder, model, chunk_seconds, grid_unit, mode)
+    bars, bpms, actual_us = generated_grid(folder, model, chunk_seconds, grid_unit, mode, timeline, report)
     resolution = ref.resolution_us
     unit = "us" if resolution == 1 else "ms"
     print(f"\n{name}: expected {len(ref.time_us)} beats, generated {len(actual_us)}"
@@ -107,13 +120,14 @@ def compare(name: str, folder: Path, model: str, chunk_seconds: float,
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", default="model8", choices=("model7", "model8"))
+    parser.add_argument("--model", default=None, choices=("model7", "model8"))
     parser.add_argument("--chunk-seconds", type=float, default=60.0)
     parser.add_argument("--only", nargs="*")
     parser.add_argument("--allow-millisecond", action="store_true",
                         help="accept a match at millisecond precision when the EXT has no fractions")
     parser.add_argument("--grid-unit", choices=detect.writer.GRID_UNITS, type=int, default=None)
-    parser.add_argument("--mode", choices=("legacy", "normal"), default="legacy")
+    parser.add_argument("--mode", choices=("legacy", "normal", "dynamic", "auto"), default="legacy")
+    parser.add_argument("--timeline", choices=("decoder", "rekordbox"), default="decoder")
     parser.add_argument("--report", type=Path, help="write per-track JSON diagnostics even on a mismatch")
     args = parser.parse_args()
 
@@ -123,18 +137,18 @@ def main() -> None:
             continue
         if args.only and folder.name not in args.only:
             continue
-        missing = [
-            p.name
-            for p in (folder / "audio.m4a", folder / "ANLZ.DAT")
-            if not p.exists()
-        ]
+        try:
+            audio_file = recording(folder)
+        except ValueError as err:
+            raise SystemExit(str(err)) from err
+        missing = [p.name for p in (audio_file, folder / "ANLZ.DAT") if not p.exists()]
         if missing:
             print(f"{folder.name}: missing {', '.join(missing)}; skipping")
             continue
         folders.append(folder)
     if not folders:
         raise SystemExit(
-            "No reference tracks found. Add tests/reference/<name>/audio.m4a and ANLZ.DAT."
+            "No reference tracks found. Add tests/reference/<name>/audio.<extension> and ANLZ.DAT."
         )
 
     if args.only:
@@ -146,8 +160,8 @@ def main() -> None:
         row = dict(track=f.name)
         try:
             row["passed"] = compare(f.name, f, args.model, args.chunk_seconds, args.allow_millisecond,
-                                    grid_unit=args.grid_unit, mode=args.mode, report=row)
-        except (ValueError, OSError) as err:
+                                    grid_unit=args.grid_unit, mode=args.mode, timeline=args.timeline, report=row)
+        except (ValueError, OSError, subprocess.CalledProcessError) as err:
             print(f"{f.name}: {err}")
             row.update(passed=False, error=str(err))
         reports.append(row)

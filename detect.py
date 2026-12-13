@@ -20,10 +20,12 @@ from pathlib import Path
 
 import numpy as np
 
+import adaptive
 import focus
 import hmm
+import timeline
 import writer
-from features import HOP, SAMPLE_RATE, load_audio, load_filterbanks, features
+from features import HOP, SAMPLE_RATE, load_filterbanks, features
 from network import activations
 
 
@@ -164,26 +166,38 @@ def constant_grid(beats: np.ndarray, duration: float,
     }
 
 
-def analyze_file(path, model="model8", chunk_seconds=60., seconds=0., mode="legacy",
-                 grid_unit=None, include_grid=True):
+def analyze_file(path, model=None, chunk_seconds=60., seconds=0., mode="legacy",
+                 grid_unit=None, include_grid=True, timebase="decoder"):
     if not np.isfinite(seconds) or seconds < 0:
         raise ValueError("seconds must be finite and nonnegative")
-    if mode not in ("legacy", "normal"):
+    if not np.isfinite(chunk_seconds):
+        raise ValueError("chunk_seconds must be finite")
+    if model is not None and model not in ("model7", "model8"):
+        raise ValueError("unknown model")
+    if grid_unit is not None and grid_unit not in writer.GRID_UNITS:
+        raise ValueError("unsupported grid clock")
+    if mode not in ("legacy", "normal", "auto", "dynamic"):
         raise ValueError("unknown mode")
     rate = SAMPLE_RATE if mode == "legacy" else writer.analysis_rate(focus.source_rate(path))
-    signal = load_audio(path, rate)
-    if seconds:
-        signal = signal[:int(seconds * rate)]
-    duration = len(signal) / rate
     grid = None
-    if mode == "legacy":
-        beats = detect(signal, model, chunk_seconds)
-        info = dict(mode=mode, analysis_rate=rate)
-        if include_grid and len(beats) > 1:
-            grid = constant_grid(beats, duration, unit=grid_unit or rate)
-            grid["unit"] = grid_unit or rate
-    else:
-        beats, grid, info = focus.normal(signal, rate, detect, model, grid_unit)
+    with timeline.decode(path, rate, seconds, timebase) as (signal, clock):
+        duration = len(signal) / rate
+        selected = adaptive.choose_mode(signal, rate) if mode == "auto" else mode
+        model = model or ("model7" if selected == "dynamic" else "model8")
+        if not len(signal):
+            beats = np.empty((0, 2))
+            info = dict(mode=selected, analysis_rate=rate, fallback="empty input")
+        elif selected == "legacy":
+            beats = detect(signal, model, chunk_seconds)
+            info = dict(mode=selected, analysis_rate=rate)
+            if include_grid and len(beats) > 1:
+                grid = constant_grid(beats, duration, unit=grid_unit or rate)
+                grid["unit"] = grid_unit or rate
+        elif selected == "dynamic":
+            beats, grid, info = adaptive.dynamic(signal, rate, detect, model, grid_unit)
+        else:
+            beats, grid, info = focus.normal(signal, rate, detect, model, grid_unit)
+        info.update(requested_mode=mode, **clock)
     result = dict(model=model, duration=duration, count=len(beats),
                   first=float(beats[0, 0]) if len(beats) else None,
                   last=float(beats[-1, 0]) if len(beats) else None,
@@ -196,7 +210,7 @@ def analyze_file(path, model="model8", chunk_seconds=60., seconds=0., mode="lega
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("audio")
-    parser.add_argument("--model", default="model8", choices=("model7", "model8"))
+    parser.add_argument("--model", default=None, choices=("model7", "model8"))
     parser.add_argument("--chunk-seconds", type=float, default=60.0,
                         help="0 disables chunking")
     parser.add_argument("--seconds", type=float, default=0,
@@ -204,14 +218,16 @@ def main() -> None:
     parser.add_argument("--json", type=Path)
     parser.add_argument("--grid", action="store_true",
                         help="also emit the fitted grid")
-    parser.add_argument("--mode", choices=("legacy", "normal"), default="legacy",
-                        help="normal uses a focus window and waveform refinement")
+    parser.add_argument("--mode", choices=("legacy", "normal", "auto", "dynamic"), default="legacy",
+                        help="normal uses a focus window, dynamic preserves local tempo")
+    parser.add_argument("--timeline", choices=("decoder", "rekordbox"), default="decoder",
+                        help="opt into the estimated Rekordbox MP3 time origin")
     parser.add_argument("--grid-unit", type=int, choices=writer.GRID_UNITS, default=None,
                         help="integer samples per second for grid output")
     args = parser.parse_args()
 
     result = analyze_file(args.audio, args.model, args.chunk_seconds, args.seconds,
-                          args.mode, args.grid_unit, args.grid)
+                          args.mode, args.grid_unit, args.grid, args.timeline)
     summary = {k: v for k, v in result.items() if k not in ("beats", "grid")}
     if "grid" in result:
         summary["grid"] = {k: v for k, v in result["grid"].items() if k != "beats"}

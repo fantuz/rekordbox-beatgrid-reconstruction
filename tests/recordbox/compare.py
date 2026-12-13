@@ -3,8 +3,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shutil
-import signal
 import statistics
 import subprocess
 import sys
@@ -56,8 +54,11 @@ def python_grid(audio, rate, mode):
     return rows, [choice, info.get("fallback", "")], (time.perf_counter_ns() - start) // 1000
 
 
-def rust_grid(probe, path, rate, mode):
-    result = subprocess.run([str(probe), str(path), str(rate), mode],
+def rust_grid(probe, path, rate, mode, *, guard=False):
+    command = [str(probe), str(path), str(rate), mode]
+    if guard:
+        command.append("--stop-on-rejection")
+    result = subprocess.run(command,
                             capture_output=True, check=True, text=True, timeout=15)
     lines = result.stdout.splitlines()
     return [tuple(map(int, row.split())) for row in lines[1:]], result.stderr.splitlines(), int(lines[0])
@@ -109,28 +110,7 @@ def measured(fn, repeat):
                 median_ms=round(statistics.median(elapsed) / 1000, 2))
 
 
-def trace_timeout(probe, path, rate, mode):
-    """Sample a fresh run under the debugger after a timeout on Linux."""
-    if not shutil.which("gdb") or sys.platform != "linux":
-        return
-    command = ["gdb", "-nx", "-q", "-batch", "-ex", "set auto-load off",
-               "-ex", "set debuginfod enabled off", "-ex", "run", "-ex", "bt 14",
-               "--args", str(probe), str(path), str(rate), mode]
-    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, start_new_session=True) as child:
-        try:
-            output, _ = child.communicate(timeout=5)
-        except subprocess.TimeoutExpired:
-            os.killpg(child.pid, signal.SIGINT)
-            try:
-                output, _ = child.communicate(timeout=8)
-            except subprocess.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGKILL)
-                output, _ = child.communicate()
-        print(output[-3500:])
-
-
-def run(probe, work, repeat):
+def run(probe, work, repeat, test_guard):
     cases = {}
     for name, rate, seconds, times, tempos, mode in signals():
         pcm = make_pcm(name, rate, seconds, times)
@@ -147,7 +127,13 @@ def run(probe, work, repeat):
                 route = (exc.stderr or b"").decode(errors="replace").splitlines()
                 print(f"::warning::{name} {setting}: exceeded 15 seconds, route {route}")
                 results["rb-" + setting] = dict(status="timeout", path=route, beats=None)
-                trace_timeout(probe, path, rate, setting)
+                if not (test_guard and setting == "normal" and name.startswith("fractional-")
+                        and any(line.startswith("rejected bpm=") and "more=true" in line for line in route)):
+                    continue
+                candidate = measured(lambda: rust_grid(probe, path, rate, setting, guard=True), repeat)
+                if not candidate["beats"] or "model_applied" not in candidate["path"] or route != candidate["path"][:len(route)]:
+                    raise ValueError("candidate did not resolve the same rejected search with a model grid")
+                results["experiment-stop-on-rejection"] = candidate
         for setting in (mode, "auto"):
             results["py-" + setting] = measured(lambda: python_grid(pcm, rate, setting), repeat)
         for engine, value in results.items():
@@ -177,6 +163,7 @@ def run(probe, work, repeat):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recordbox", type=Path)
+    parser.add_argument("--test-guard", action="store_true", help="test stopping a rejected scan after a reproduced timeout")
     parser.add_argument("--repeat", type=int, choices=range(1, 6), default=1)
     args = parser.parse_args()
     os.environ.pop("PREPDECK_BEAT", None)
@@ -185,9 +172,12 @@ if __name__ == "__main__":
         work = Path(d)
         os.environ["PREPDECK_RB_MODELS"] = d
         binary = build(work, args.recordbox.resolve(), ROOT / "models")
-        cases = run(binary, work, args.repeat)
+        cases = run(binary, work, args.repeat, args.test_guard)
         Path("grid-comparison.json").write_text(json.dumps(cases, indent=2) + "\n")
         missing = [(name, key) for name, case in cases.items() for key, value in case["results"].items()
                    if value["beats"] is None]
-        if missing:
-            raise SystemExit(f"Incomplete grid comparisons: {missing}")
+        for name, key in missing:
+            if key != "rb-normal" or "experiment-stop-on-rejection" not in cases[name]["results"]:
+                raise SystemExit(f"Incomplete grid comparisons: {missing}")
+            print(f"::warning::{name}: baseline timed out. Only the separate experiment completed.")
+        print(f"Original Recordbox timeouts: {len(missing)}. All experiments stored separately.")

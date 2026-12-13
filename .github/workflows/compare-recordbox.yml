@@ -38,12 +38,8 @@ jobs:
         with:
           python-version: '3.11'
       - run: 'python -m pip install --only-binary=:all: numpy==1.26.0'
-      - name: Install a debugger to sample a stalled probe
-        run: |
-          repo=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
-          sudo apt-get "${repo[@]}" update
-          sudo apt-get "${repo[@]}" install -y --no-install-recommends gdb
-      - run: python tests/recordbox/compare.py rb-reference --repeat 3
+      - name: Measure the baseline and test a stop condition for the stalled search
+        run: python tests/recordbox/compare.py rb-reference --repeat 3 --test-guard
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

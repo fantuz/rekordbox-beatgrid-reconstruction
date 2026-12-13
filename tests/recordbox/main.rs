@@ -1,6 +1,7 @@
 #![allow(dead_code, unused_imports)]
 mod analysis;
 mod model;
+static STOP_ON_REJECTION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 mod audio {
     pub struct Decoded {
         pub samples: Vec<f32>,
@@ -19,6 +20,9 @@ fn main() {
     let mono: Vec<_> = bytes.chunks_exact(4).map(|v| f32::from_le_bytes(v.try_into().unwrap())).collect();
     let dec = audio::Decoded { sr, samples: mono.iter().flat_map(|&v| [v, v]).collect() };
     let mode = args[3].as_str();
+    if args.get(4).map(String::as_str) == Some("--stop-on-rejection") {
+        STOP_ON_REJECTION.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let settings = analysis::AnalysisSettings {
         dynamic: mode.ends_with("dynamic"),
         high_precision: mode.starts_with("refined"),

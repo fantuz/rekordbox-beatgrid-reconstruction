@@ -91,13 +91,18 @@ def build(work, recordbox, models):
     s = s[:start] + """        let mut it = (3..41).map(tensor).collect::<Result<Vec<_>>>()?.into_iter();
 """ + s[end:]
     net.write_text(s)
-    write_weights(work, models)
-    subprocess.run(["cargo", "build", "--release"], cwd=work, check=True)
-    return work / "target/release/grid-probe"
-
+    # Diagnose the stalled search in the pinned source. Log only once, even
+    # when the original loop repeats. Only the separately named experiment
+    # may clear the continuation flag. Valid windows never enter this branch.
     uba = out / "analysis/rb_hp_uba.rs"
     s = uba.read_text()
     s = replace_once(s, "beats < 1 || self.env.cap <= start {", '''beats < 1 || self.env.cap <= start {
             static REJECT: std::sync::Once = std::sync::Once::new();
-            REJECT.call_once(|| eprintln!("rejected bpm={bpm0} start={start} beats={beats} more={more}"));''')
+            REJECT.call_once(|| eprintln!("rejected bpm={bpm0} start={start} beats={beats} more={more}"));
+            if crate::STOP_ON_REJECTION.load(std::sync::atomic::Ordering::Relaxed) {
+                *more = false;
+            }''')
     uba.write_text(s)
+    write_weights(work, models)
+    subprocess.run(["cargo", "build", "--release"], cwd=work, check=True)
+    return work / "target/release/grid-probe"

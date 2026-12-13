@@ -59,8 +59,12 @@ def stft_magnitude(signal: np.ndarray, frame_size: int) -> np.ndarray:
     )
     # periodic Hann window, as used by tf.signal.hann_window (Keras default)
     window = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(frame_size) / frame_size)
-    spectrum = np.fft.rfft(frames * window, axis=1)
-    return np.abs(spectrum[:, : frame_size // 2]).astype(np.float32)
+    # Bound float64 window products and complex spectra independently of length.
+    result = np.empty((count, frame_size // 2), dtype=np.float32)
+    for start in range(0, count, 128):
+        spectrum = np.fft.rfft(frames[start:start + 128] * window, axis=1)
+        result[start:start + 128] = np.abs(spectrum[:, : frame_size // 2])
+    return result
 
 
 def spec_diff(spec: np.ndarray, diff_frames: int) -> np.ndarray:

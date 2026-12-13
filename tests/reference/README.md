@@ -46,3 +46,13 @@ The test wraps them in minimal PMAI containers and checks 368 and 257 beats
 against **fitted** lattice parameters. These data exercise timestamp encoding.
 They supply no audio or evidence about the detector. The full-file hashes are
 [recorded by Workbench](https://github.com/fantuz/rekordbox-migration-helper/blob/f4f7a41/docs/RECORDBOX-INTEGRITY-REVIEW.md#L57-L70).
+
+## Comparing analysis modes
+
+Supply exactly one file named `audio` with extension m4a, mp3, wav, flac, aif
+or aiff per folder. The optional `--mode` accepts legacy, normal, dynamic
+or auto. The default timeline is decoder. For an MP3 comparison rerun with
+`--timeline rekordbox` and a new report filename. The report records the
+selected model, mode, clock, measured trim and inserted lead. The grid
+estimator receives audio only. Include both failures and successes when
+assessing quality, since matching the first beat alone does not verify the rest.

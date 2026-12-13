@@ -109,6 +109,45 @@ python3.11 -m venv /tmp/mmvenv
   --madmom
 ```
 
+## Automatic and dynamic analysis
+
+```sh
+python detect.py track.wav --mode auto --grid --json beats.json
+python detect.py mix.mp3 --mode dynamic --timeline rekordbox --grid --json mix.json
+python tests/verify_exact.py --mode auto --timeline rekordbox --report comparison.json
+```
+
+| Mode | Model by default | Interpretation |
+| --- | --- | --- |
+| legacy (default) | model8 | Original constant fit with a fixed correction |
+| normal | model8 | Focus a steady pulse using the waveform |
+| dynamic | model7 | Independent windows, finite beats and a local tempo per beat |
+| auto | selected by mode | Compare pulse estimates across overlapping 8 s spans |
+
+An explicit `--model` overrides the mode default. Auto falls back to Normal
+when fewer than two reliable spans are available. It can miss short changes
+or switch on syncopated material. Choose Dynamic explicitly for a known ramp.
+
+Dynamic analyzes up to 60 s at a time, splitting a short tail across the last
+two windows. It reconciles bar labels at close joins and requires both a
+regular neighborhood and a measured audio attack before filling one or two
+missing pulses. It leaves long rests intact. Top-level observations precede
+repairs. Use `grid.beats` for final times and local centi-BPM. `analysis`
+reports the chosen mode, clock, timing source and any fallback.
+
+The command spools mono float PCM to temporary storage, about 11 MiB/min
+at 48 kHz. `--seconds` limits decoding. Spectra are batched in groups of
+128 frames. The legacy detector still holds a full activation sequence.
+`--chunk-seconds` applies to that path. Other modes require ffprobe.
+
+The default timeline keeps FFmpeg's decoded origin. For MP3 the optional
+`--timeline rekordbox` adds silence for the first packet's reported trim
+and a leading Info, Xing or VBRI frame only if the next two MPEG-1/2 Layer III
+headers agree. Source sample counts are converted to the analysis rate once.
+Unrecognized inputs keep decoder timing. This approximates the time origin
+without reconstructing discarded PCM, tail padding or a vendor decoder.
+[Recordbox observations](https://github.com/fantuz/recordbox/blob/d262e82/app/src/analysis/mp3_timebase.rs)
+
 ## Normal analysis
 
 ```sh

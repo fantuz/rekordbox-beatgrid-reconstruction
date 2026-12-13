@@ -3,6 +3,8 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -56,7 +58,7 @@ def python_grid(audio, rate, mode):
 
 def rust_grid(probe, path, rate, mode):
     result = subprocess.run([str(probe), str(path), str(rate), mode],
-                            capture_output=True, check=True, text=True, timeout=180)
+                            capture_output=True, check=True, text=True, timeout=15)
     lines = result.stdout.splitlines()
     return [tuple(map(int, row.split())) for row in lines[1:]], result.stderr.splitlines(), int(lines[0])
 
@@ -107,6 +109,27 @@ def measured(fn, repeat):
                 median_ms=round(statistics.median(elapsed) / 1000, 2))
 
 
+def trace_timeout(probe, path, rate, mode):
+    """Sample a fresh run under the debugger after a timeout on Linux."""
+    if not shutil.which("gdb") or sys.platform != "linux":
+        return
+    command = ["gdb", "-nx", "-q", "-batch", "-ex", "set auto-load off",
+               "-ex", "set debuginfod enabled off", "-ex", "run", "-ex", "bt 14",
+               "--args", str(probe), str(path), str(rate), mode]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, start_new_session=True) as child:
+        try:
+            output, _ = child.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            os.killpg(child.pid, signal.SIGINT)
+            try:
+                output, _ = child.communicate(timeout=8)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+                output, _ = child.communicate()
+        print(output[-3500:])
+
+
 def run(probe, work, repeat):
     cases = {}
     for name, rate, seconds, times, tempos, mode in signals():
@@ -116,12 +139,20 @@ def run(probe, work, repeat):
         ref = [(round(round(t * rate) * 1e6 / rate), i % 4 + 1, tempo)
                for i, (t, tempo) in enumerate(zip(times, tempos, strict=True))]
         results = {}
-        standard = "standard-dynamic" if mode == "dynamic" else "standard"
-        for setting in (standard, mode, "auto"):
-            results["rb-" + setting] = measured(lambda: rust_grid(probe, path, rate, setting), repeat)
+        suffix = "-dynamic" if mode == "dynamic" else ""
+        for setting in ("standard" + suffix, "refined" + suffix, "classic" + suffix, mode, "auto"):
+            try:
+                results["rb-" + setting] = measured(lambda: rust_grid(probe, path, rate, setting), repeat)
+            except subprocess.TimeoutExpired as exc:
+                route = (exc.stderr or b"").decode(errors="replace").splitlines()
+                print(f"::warning::{name} {setting}: exceeded 15 seconds, route {route}")
+                results["rb-" + setting] = dict(status="timeout", path=route, beats=None)
+                trace_timeout(probe, path, rate, setting)
         for setting in (mode, "auto"):
             results["py-" + setting] = measured(lambda: python_grid(pcm, rate, setting), repeat)
         for engine, value in results.items():
+            if value["beats"] is None:
+                continue
             value["score"] = score(ref, value["beats"])
             print(name, engine, value["path"], value["median_ms"], value["score"], flush=True)
         # Keep both denominators, even if one implementation adds or drops beats.
@@ -129,6 +160,9 @@ def run(probe, work, repeat):
         for setting in (mode, "auto"):
             rb = results["rb-" + setting]["beats"]
             py = results["py-" + setting]["beats"]
+            if rb is None:
+                direct[setting] = {"status": "timeout"}
+                continue
             direct[setting] = {"rb_to_py": score(rb, py), "py_to_rb": score(py, rb)}
             print(name, setting, "rb_to_py", direct[setting]["rb_to_py"], flush=True)
         cases[name] = dict(rate=rate, duration=seconds, reference=ref, results=results, direct=direct)
@@ -152,3 +186,7 @@ if __name__ == "__main__":
         binary = build(work, args.recordbox.resolve(), ROOT / "models")
         cases = run(binary, work, args.repeat)
         Path("grid-comparison.json").write_text(json.dumps(cases, indent=2) + "\n")
+        missing = [(name, key) for name, case in cases.items() for key, value in case["results"].items()
+                   if value["beats"] is None]
+        if missing:
+            raise SystemExit(f"Incomplete grid comparisons: {missing}")

@@ -8,3 +8,6 @@ publish = false
 anyhow = "1"
 rustfft = "6.4"
 serde = { version = "1", features = ["derive"] }
+
+[profile.release]
+debug = 1

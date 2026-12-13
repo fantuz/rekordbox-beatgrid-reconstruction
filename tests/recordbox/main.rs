@@ -21,8 +21,11 @@ fn main() {
     let mode = args[3].as_str();
     let settings = analysis::AnalysisSettings {
         dynamic: mode.ends_with("dynamic"),
+        high_precision: mode.starts_with("refined"),
+        use_recordbox_estimator: mode.starts_with("classic"),
         model_grid_mode: match mode {
-            "normal" => 3, "dynamic" => 4, "auto" => 2, "standard" | "standard-dynamic" => 0,
+            "normal" => 3, "dynamic" => 4, "auto" => 2, "standard" | "standard-dynamic"
+            | "refined" | "refined-dynamic" | "classic" | "classic-dynamic" => 0,
             _ => panic!("unknown grid mode"),
         },
         ..Default::default()

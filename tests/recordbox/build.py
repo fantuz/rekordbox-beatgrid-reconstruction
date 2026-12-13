@@ -94,3 +94,10 @@ def build(work, recordbox, models):
     write_weights(work, models)
     subprocess.run(["cargo", "build", "--release"], cwd=work, check=True)
     return work / "target/release/grid-probe"
+
+    uba = out / "analysis/rb_hp_uba.rs"
+    s = uba.read_text()
+    s = replace_once(s, "beats < 1 || self.env.cap <= start {", '''beats < 1 || self.env.cap <= start {
+            static REJECT: std::sync::Once = std::sync::Once::new();
+            REJECT.call_once(|| eprintln!("rejected bpm={bpm0} start={start} beats={beats} more={more}"));''')
+    uba.write_text(s)

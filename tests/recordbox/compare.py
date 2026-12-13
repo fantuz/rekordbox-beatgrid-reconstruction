@@ -154,6 +154,7 @@ def run(probe, work, repeat):
             if value["beats"] is None:
                 continue
             value["score"] = score(ref, value["beats"])
+            print("first-4", name, engine, value["beats"][:4])
             print(name, engine, value["path"], value["median_ms"], value["score"], flush=True)
         # Keep both denominators, even if one implementation adds or drops beats.
         direct = {}

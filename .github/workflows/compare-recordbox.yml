@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: fantuz/recordbox
-          ref: b1d9f822c9a18630cdb131f4fb380f51e2247854 # fantuz/recordbox#224
+          ref: 7cf3d8da8575c4348924e0a1e200949e09698963 # fantuz/recordbox#225 including #224
           path: rb-reference
           persist-credentials: false
           sparse-checkout: |

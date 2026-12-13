@@ -49,3 +49,22 @@ The browser export includes displayed beat times in seconds and beat positions i
 The JavaScript adapter chooses a sequence of strong attacks near the local period. It starts a four-beat count at the first retained attack and restarts after long gaps. Syncopation, weak attacks, sparse intros and pickup notes can yield missing beats or incorrect bar positions. Browser decoding can resample or trim padding differently from FFmpeg. The Python detector remains the reference for neural beat observations, downbeat inference, transient repair and native clock handling. No neural model data, FFmpeg or Python runtime is bundled.
 
 The tests compare native pulse estimates and mode selection at 24, 44.1 and 48 kHz, check interval labels and require synthetic steady and stepped beats to land within 5 ms of the programmed attacks. They also check silent input and isolated tempo deviations.
+
+### Start offsets and bar position
+
+`python web/test.py` also scans each steady, stepped and three-beat-rest
+fixture after removing 43, 97, 137, 211, 313 and 487 ms. The test restores
+the exact number of removed samples before comparing each complete attack
+with both the programmed timestamp and the original scan. Both comparisons
+must stay within 5 ms. A cut through a kick can leave a single detectable
+fragment inside the remaining 160 ms waveform. The log counts it separately.
+
+The rest fixture mutes three consecutive kicks after synthesis, preserving the
+original accents and four-beat count. Studio currently restarts its counter
+after the gap. On the uncut signal all 61 attacks land within 5 ms but only
+the first 16 have the programmed position in the bar. The 487 ms cut also
+removes the first kick, leaving 60 timed attacks and zero matching bar labels.
+The test checks the original bar positions up to the first interruption and
+reports agreement after it so a future correction can improve the count.
+These synthetic checks exercise the adapter and packaged WebAssembly on PCM.
+They cannot establish downbeat accuracy on music or browser decoding offsets.

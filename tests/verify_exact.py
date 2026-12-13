@@ -28,19 +28,17 @@ sys.path.insert(0, str(ROOT))
 
 from anlz import read_grid  # noqa: E402
 import detect  # noqa: E402
-from features import load_audio  # noqa: E402
 
 REFERENCE = Path(__file__).resolve().parent / "reference"
 
 
-def generated_grid(folder: Path, model: str, chunk_seconds: float, unit: int = 44100):
-    audio = load_audio(folder / "audio.m4a")
-    duration = len(audio) / 44100.0
-    beats = detect.detect(audio, model, chunk_seconds)
-    if len(beats) < 2:
+def generated_grid(folder, model, chunk_seconds, unit=None, mode="legacy"):
+    result = detect.analyze_file(folder / "audio.m4a", model, chunk_seconds,
+                                 mode=mode, grid_unit=unit)
+    grid = result.get("grid")
+    if grid is None:
         empty = np.empty(0, dtype=np.int64)
         return empty, empty, empty
-    grid = detect.constant_grid(beats, duration, unit=unit)
     bars = np.array([b["bar"] for b in grid["beats"]], dtype=np.int64)
     bpms = np.array([b["bpm"] for b in grid["beats"]], dtype=np.int64)
     us = np.array([b["us"] for b in grid["beats"]], dtype=np.int64)
@@ -48,17 +46,17 @@ def generated_grid(folder: Path, model: str, chunk_seconds: float, unit: int = 4
 
 
 def compare(name: str, folder: Path, model: str, chunk_seconds: float,
-            allow_millisecond: bool = False, *, grid_unit: int = 44100,
+            allow_millisecond: bool = False, *, grid_unit: int | None = None, mode: str = "legacy",
             report: dict | None = None) -> bool:
     ref = read_grid(folder / "ANLZ.DAT", folder / "ANLZ.EXT")
     if report is not None:
         report.update(track=name, expected_count=len(ref.time_us), resolution_us=ref.resolution_us,
                       header_shift_ms=ref.header_shift_ms, preroll=ref.has_preroll,
-                      mirror=ref.mirror_state, revision=ref.revision, grid_unit=grid_unit)
+                      mirror=ref.mirror_state, revision=ref.revision, grid_unit=grid_unit, mode=mode)
     if not len(ref.time_us):
         print(f"{name}: empty reference grid, no beat timing to verify")
         return False
-    bars, bpms, actual_us = generated_grid(folder, model, chunk_seconds, grid_unit)
+    bars, bpms, actual_us = generated_grid(folder, model, chunk_seconds, grid_unit, mode)
     resolution = ref.resolution_us
     unit = "us" if resolution == 1 else "ms"
     print(f"\n{name}: expected {len(ref.time_us)} beats, generated {len(actual_us)}"
@@ -114,7 +112,8 @@ def main() -> None:
     parser.add_argument("--only", nargs="*")
     parser.add_argument("--allow-millisecond", action="store_true",
                         help="accept a match at millisecond precision when the EXT has no fractions")
-    parser.add_argument("--grid-unit", choices=detect.writer.GRID_UNITS, type=int, default=44100)
+    parser.add_argument("--grid-unit", choices=detect.writer.GRID_UNITS, type=int, default=None)
+    parser.add_argument("--mode", choices=("legacy", "normal"), default="legacy")
     parser.add_argument("--report", type=Path, help="write per-track JSON diagnostics even on a mismatch")
     args = parser.parse_args()
 
@@ -147,7 +146,7 @@ def main() -> None:
         row = dict(track=f.name)
         try:
             row["passed"] = compare(f.name, f, args.model, args.chunk_seconds, args.allow_millisecond,
-                                    grid_unit=args.grid_unit, report=row)
+                                    grid_unit=args.grid_unit, mode=args.mode, report=row)
         except (ValueError, OSError) as err:
             print(f"{f.name}: {err}")
             row.update(passed=False, error=str(err))

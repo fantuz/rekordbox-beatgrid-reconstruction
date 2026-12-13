@@ -12,6 +12,7 @@ import time
 import numpy as np
 
 from build import build
+from programs import native_signals
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
@@ -54,12 +55,12 @@ def python_grid(audio, rate, mode):
     return rows, [choice, info.get("fallback", "")], (time.perf_counter_ns() - start) // 1000
 
 
-def rust_grid(probe, path, rate, mode, *, guard=False):
+def rust_grid(probe, path, rate, mode, *, timeout=15, guard=False):
     command = [str(probe), str(path), str(rate), mode]
     if guard:
         command.append("--stop-on-rejection")
     result = subprocess.run(command,
-                            capture_output=True, check=True, text=True, timeout=15)
+                            capture_output=True, check=True, text=True, timeout=timeout)
     lines = result.stdout.splitlines()
     return [tuple(map(int, row.split())) for row in lines[1:]], result.stderr.splitlines(), int(lines[0])
 
@@ -110,23 +111,29 @@ def measured(fn, repeat):
                 median_ms=round(statistics.median(elapsed) / 1000, 2))
 
 
-def run(probe, work, repeat, test_guard):
-    cases = {}
+def short_signals():
     for name, rate, seconds, times, tempos, mode in signals():
         pcm = make_pcm(name, rate, seconds, times)
-        path = work / "audio.f32"
-        pcm.tofile(path)
         ref = [(round(round(t * rate) * 1e6 / rate), i % 4 + 1, tempo)
                for i, (t, tempo) in enumerate(zip(times, tempos, strict=True))]
+        yield name, rate, pcm, ref, mode, []
+
+
+def run(probe, work, repeat, test_guard, fixtures, timeout):
+    cases = {}
+    for name, rate, pcm, ref, mode, hats in fixtures:
+        path = work / "audio.f32"
+        pcm.tofile(path)
+        seconds = len(pcm) / rate
         results = {}
         suffix = "-dynamic" if mode == "dynamic" else ""
         settings = ("standard" + suffix, "refined" + suffix, "classic" + suffix, mode, "auto")
         for setting in settings:
             try:
-                results["rb-" + setting] = measured(lambda: rust_grid(probe, path, rate, setting), repeat)
+                results["rb-" + setting] = measured(lambda: rust_grid(probe, path, rate, setting, timeout=timeout), repeat)
             except subprocess.TimeoutExpired as exc:
                 route = (exc.stderr or b"").decode(errors="replace").splitlines()
-                print(f"::warning::{name} {setting}: exceeded 15 seconds, route {route}")
+                print(f"::warning::{name} {setting}: exceeded {timeout} seconds, route {route}")
                 results["rb-" + setting] = dict(status="timeout", path=route, beats=None)
                 if not (test_guard and setting == "normal" and name.startswith("fractional-")
                         and any(line.startswith("rejected bpm=-0.05 ") and "more=true" in line for line in route)):
@@ -141,6 +148,12 @@ def run(probe, work, repeat, test_guard):
             if value["beats"] is None:
                 continue
             value["score"] = score(ref, value["beats"])
+            if hats:
+                # The shortest kick-to-hat interval here is 172 ms. The
+                # 50 ms windows cannot credit a beat as both kick and hat.
+                value["score"]["hats"] = len(hats)
+                value["score"]["hats5"] = len(match(hats, value["beats"], 5000))
+                value["score"]["hats50"] = len(match(hats, value["beats"], 50000))
             print("first-4", name, engine, value["beats"][:4])
             print(name, engine, value["path"], value["median_ms"], value["score"], flush=True)
         # Keep both denominators, even if one implementation adds or drops beats.
@@ -155,7 +168,8 @@ def run(probe, work, repeat, test_guard):
             direct[setting] = {"python": counterpart, "rb_to_py": score(rb, py), "py_to_rb": score(py, rb)}
             for direction in ("rb_to_py", "py_to_rb"):
                 print(name, setting, direction, direct[setting][direction], flush=True)
-        cases[name] = dict(rate=rate, duration=seconds, reference=ref, results=results, direct=direct)
+        cases[name] = dict(rate=rate, duration=seconds, reference=ref, results=results, direct=direct,
+                           hat_times_us=[t for (t,) in hats])
     return cases
 
 
@@ -164,6 +178,7 @@ if __name__ == "__main__":
     parser.add_argument("recordbox", type=Path)
     parser.add_argument("--test-guard", action="store_true", help="test stopping a rejected scan after a reproduced timeout")
     parser.add_argument("--repeat", type=int, choices=range(1, 6), default=1)
+    parser.add_argument("--suite", choices=("short", "native-0-4", "native-5-9"), default="short")
     args = parser.parse_args()
     os.environ.pop("PREPDECK_BEAT", None)
     os.environ.pop("PREPDECK_HP_MODE", None)
@@ -171,7 +186,14 @@ if __name__ == "__main__":
         work = Path(d)
         os.environ["PREPDECK_RB_MODELS"] = d
         binary = build(work, args.recordbox.resolve(), ROOT / "models")
-        cases = run(binary, work, args.repeat, args.test_guard)
+        if args.suite == "short":
+            fixtures = short_signals()
+            timeout = 15
+        else:
+            indices = range(5) if args.suite == "native-0-4" else range(5, 10)
+            fixtures = native_signals(args.recordbox.resolve(), work, indices)
+            timeout = 60
+        cases = run(binary, work, args.repeat, args.test_guard, fixtures, timeout)
         Path("grid-comparison.json").write_text(json.dumps(cases, indent=2) + "\n")
         for name, case in cases.items():
             for key, value in case["results"].items():

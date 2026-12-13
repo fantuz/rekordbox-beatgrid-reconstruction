@@ -66,7 +66,7 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 <nav><a href="../">← fantuz &nbsp; / &nbsp; Browser Studio</a><a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction">GitHub ↗</a></nav>
 <main>
 <div class="head">
-<div><h1>Beatgrid <span>Studio</span></h1><p>Line up the beats, hear the click and inspect the downbeats.</p></div>
+<div><h1>Beatgrid <span>Studio</span></h1><p>Open up to 12 hours of audio. Files stay in this browser.</p></div>
 <div class="controls"><button id="demo">Demo</button><button id="audioBtn" class="primary">＋ Audio</button><button id="jsonBtn">Import JSON</button></div>
 </div>
 <input id="audio" type="file" hidden accept="audio/*"><input id="json" type="file" hidden accept=".json,application/json">
@@ -95,25 +95,28 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 <div id="summary"></div><p class="note">Green lines mark beat one. Click either waveform to seek. Space plays or pauses. Use ← and → to step between beats.</p>
 </section>
 </div>
-<div id="status" role="status"></div>
+<div id="status" role="status"></div><div id="progress" class="note"></div>
 <details><summary>How to compare a reconstructed rekordbox grid</summary>
 <p>Open your audio first, then import JSON from the <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction#usage">Python detector</a>. Choose Detected beats for the original timing or Fitted grid for the constant-tempo reconstruction. Without matching audio you can still audition the markers with the click.</p>
 <code>python detect.py track.mp3 --model model8 --grid --json beats.json</code>
 <p>The browser’s local grid uses a simple pulse estimate for steady 4/4 music. It can miss the downbeat, follow half time or drift. Adjust the tempo and nudge the grid by ear. The neural detector runs separately in Python. This site contains no model weights.</p>
-<p>Export saves the displayed beat times in seconds and their positions within the bar. It does not modify audio or rekordbox databases. Files are processed in this tab. Use browser-decodable audio up to 80 MB and 15 minutes.</p>
+<p>Audio plays from your device with no upload or fixed file-size limit. The timeline supports up to 12 hours, depending on browser and codec support. Large files stream locally to keep memory use down. For full waveform analysis on long sets, use standard PCM WAV. With other long tracks you can still play, seek, tap the tempo and import markers.</p>
+<p>Export saves the displayed beat times in seconds and their positions within the bar. It does not modify audio or rekordbox databases. Import accepts detector JSON up to 32 MiB and 300,000 beats per grid.</p>
 </details>
 </main>
 <footer><span>Beatgrid Reconstruction · Independent browser edition</span><a href="../">More tools ↗</a></footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), mode=$('mode'), clamp=(x,a,b)=>Math.min(b,Math.max(x,a));
+const MAX_TIME=12*3600, MAX_BEATS=300000, MiB=1024*1024;
+let media=null,mediaNode=null,waiting=false,overview=[],pending=null;
 let ctx,master,track=null,position=0,start=0,running=false,node,timer,next=0,ticks=[],active=[],total=16,bpm=120,phase=0,shift=0,base=120,sets={},first=0,last=8,peaks=[],taps=[],fileName='',generation=0;
 function context(){
  if(!ctx){ctx=new AudioContext();master=ctx.createGain();master.gain.value=+$('level').value;master.connect(ctx.destination)}
  return ctx
 }
 function demo(){
- generation++;pause();
+ generation++;pending?.();pause();
  const rate=24000,a=new AudioBuffer({length:16*rate,sampleRate:rate,numberOfChannels:1}),d=a.getChannelData(0);
  let seed=19;
  for(let i=0;i<d.length;i++){
@@ -148,13 +151,25 @@ function estimate(a){
  }
  return [Math.round(fps*6000/beat)/100,off/fps,true]
 }
+function dispose(a){
+ const url=a.src;a.pause();a.removeAttribute('src');a.load();URL.revokeObjectURL(url)
+}
 function load(a,name,speed,offset,kind){
- pause();position=0;track=a;total=a.duration;fileName=kind==='Synthesized demo'?'':name;sets={};phase=offset;base=bpm=speed;shift=0;taps=[];
- $('badge').textContent=kind;$('title').textContent=name;$('status').textContent='';
+ pause();
+ if(media){media.onplaying=media.onwaiting=media.onerror=media.onended=null;mediaNode?.disconnect();dispose(media);mediaNode=null}
+ media=a instanceof HTMLMediaElement?a:null;
+ if(media){
+  media.onplaying=()=>{if(running&&waiting){waiting=false;reschedule()}};
+  media.onwaiting=()=>{waiting=true;clearTicks()};
+  media.onended=()=>{if(running){pause();position=total;if($('loop').checked)play()}};
+  media.onerror=()=>{pause();$('status').textContent='Playback stopped. This browser could not read the track.'};
+ }
+ position=0;track=a;total=a.duration;fileName=kind==='Synthesized demo'?'':name;sets={};phase=offset;base=bpm=speed;shift=0;taps=[];
+ $('badge').textContent=kind;$('title').textContent=name;$('status').textContent='';$('progress').textContent='';
  mode.value='local';mode.options[1].disabled=mode.options[2].disabled=true;makePeaks();rebuild()
 }
 function makePeaks(){
- peaks=[];if(!track)return;
+ peaks=[];overview=[];if(!track||media)return;
  const samples=track.getChannelData(0),step=Math.max(1,Math.floor(samples.length/16000));
  for(let i=0;i<samples.length;i+=step){let v=0;for(let j=i;j<Math.min(i+step,samples.length);j+=2)v=Math.max(v,Math.abs(samples[j]));peaks.push(Math.min(1,v))}
 }
@@ -170,32 +185,41 @@ function rebuild(){
  $('summary').textContent=local?'Adjustable 4/4 grid. Tap at least three times to set the tempo.':(mode.value==='beats'?'Original beat timing':'Constant grid from microsecond positions')+' · average tempo shown. Switch to Local grid for manual tempo.';
  reschedule();draw()
 }
-function now(){return running?Math.min(total,ctx.currentTime-start):position}
-function pause(){if(!running)return;position=now();running=false;clearInterval(timer);if(node)node.stop();node=null;clearTicks();$('play').textContent='▶ Play';draw()}
+function now(){return running?Math.min(total,media?media.currentTime:ctx.currentTime-start):position}
+function pause(){if(!running)return;position=now();running=false;clearInterval(timer);media?.pause();if(node)node.stop();node=null;clearTicks();$('play').textContent='▶ Play';draw()}
 function play(){
  context();ctx.resume();if(running)return;
  if(position>=total)position=0;
  running=true;start=ctx.currentTime-position;
- if(track){node=ctx.createBufferSource();node.buffer=track;node.connect(master);node.start(0,position)}
+ if(media){
+  if(!mediaNode){mediaNode=ctx.createMediaElementSource(media);mediaNode.connect(master)}
+  waiting=true;media.currentTime=position;
+  const playing=media;media.play().catch(e=>{if(playing===media&&e.name!=='AbortError'){pause();$('status').textContent='Playback failed. '+e.message}})
+ }else if(track){node=ctx.createBufferSource();node.buffer=track;node.connect(master);node.start(0,position)}
  $('play').textContent='Ⅱ Pause';reschedule();timer=setInterval(schedule,25)
 }
 function seek(x){let on=running;pause();position=clamp(x,0,total);if(on&&position<total)play();draw()}
 function clearTicks(){for(let tick of ticks)tick.stop();ticks=[]}
+function beatIndex(t){
+ let lo=0,hi=active.length;
+ while(lo<hi){const m=(lo+hi)>>1;if(active[m][0]<t)lo=m+1;else hi=m}
+ return lo
+}
 function reschedule(){
- if(!running)return;clearTicks();let t=now()-.01;next=active.findIndex(x=>x[0]>=t);if(next===-1)next=active.length;schedule()
+ if(!running)return;clearTicks();next=beatIndex(now()-.01);schedule()
 }
 function schedule(){
- if(!running)return;
+ if(!running||(media&&(waiting||media.seeking)))return;
  let t=now();if(t>=total){pause();if($('loop').checked)play();return}
  while(next<active.length&&active[next][0]<t+.13){
  const [sec,b]=active[next++];
  if(!$('click').checked||sec<t-.03)continue;
- let osc=ctx.createOscillator(),amp=ctx.createGain(),when=Math.max(ctx.currentTime,start+sec);
+ let osc=ctx.createOscillator(),amp=ctx.createGain(),when=Math.max(ctx.currentTime,(media?ctx.currentTime-t:start)+sec);
  osc.frequency.value=b===1?1550:930;amp.gain.setValueAtTime(.44,when);amp.gain.exponentialRampToValueAtTime(.0001,when+.065);
  osc.connect(amp);amp.connect(master);osc.start(when);osc.stop(when+.07);ticks.push(osc);osc.onended=()=>{ticks=ticks.filter(x=>x!==osc)}
  }
 }
-function format(s){let v=Math.round(1000*s);return String(Math.floor(v/60000)).padStart(2,'0')+':'+String(Math.floor(v/1000)%60).padStart(2,'0')+'.'+String(v%1000).padStart(3,'0')}
+function format(s){let v=Math.round(1000*s),hours=Math.floor(v/3600000);return (hours?hours+':':'')+String(Math.floor(v/60000)%60).padStart(2,'0')+':'+String(Math.floor(v/1000)%60).padStart(2,'0')+'.'+String(v%1000).padStart(3,'0')}
 function paint(id,a,b,pos,small){
  const el=$(id),w=el.clientWidth,h=el.clientHeight,scale=Math.min(2,devicePixelRatio||1);
  if(!w)return;
@@ -204,20 +228,21 @@ function paint(id,a,b,pos,small){
  if(!small){c.fillStyle='#23222d';for(let i=1;i<=7;i++)c.fillRect(0,h*i/8,w,1);
  c.font='12px Consolas,monospace';c.textAlign='left';
  let space=-60;
- for(let i=Math.ceil(a);i<b;i++){if(x(i)<space+56)continue;space=x(i);c.fillStyle='#9996ac';c.fillText(format(i).slice(0,5),x(i)+4,h-9)}}
- if(peaks.length){
- const size=peaks.length/total;
+ for(let i=Math.ceil(a);i<b;i++){if(x(i)<space+68)continue;space=x(i);c.fillStyle='#9996ac';c.fillText(format(i).split('.')[0],x(i)+4,h-9)}}
+ const points=small&&overview.length?overview:peaks;
+ if(points.length){
+ const size=points.length/total;
  for(let i=0;i<w;i++){
  let k=(a+(b-a)*i/w)*size,acc=0;
- for(let j=Math.floor(k);j<Math.min(peaks.length,k+size*(b-a)/w);j++)acc=Math.max(acc,peaks[j]);
+ for(let j=Math.floor(k);j<Math.min(points.length,k+size*(b-a)/w);j++)acc=Math.max(acc,points[j]);
  let height=Math.max(1,Math.pow(acc,.7)*h*.76);
  c.fillStyle=small?'#89819f':i<x(pos)?'#9678ec':'#c8b7ff';c.fillRect(i,h/2-height/2,1,height)
  }}
  if(small){c.fillStyle='#d9caff2b';c.fillRect(x(first),0,x(last)-x(first),h);c.strokeStyle='#bda6ff';c.strokeRect(x(first)+.5,.5,Math.max(1,x(last)-x(first)-1),h-1)}
  else{
  let prev=-50;
- for(const [t,beat] of active){
- if(t<a)continue;if(t>=b)break;
+ for(let i=beatIndex(a);i<active.length;i++){
+ const [t,beat]=active[i];if(t>=b)break;
  let left=Math.floor(x(t)),down=beat===1;
  c.fillStyle=down?'#d6fc75':'#ffffff47';c.fillRect(left,0,down?2:1,h-26);
  if(left-prev>=20||down){c.fillStyle=down?'#d6fc75':'#c5c1d3';c.fillText(beat,left+4,17);prev=left}
@@ -244,28 +269,126 @@ $('reset').onclick=()=>{bpm=base;shift=0;taps=[];rebuild()};mode.onchange=$('res
 document.addEventListener('keydown',e=>{
  if(e.target.closest('input,select,summary,a')||(e.code==='Space'&&e.target.closest('button')))return;
  if(e.code==='Space'){e.preventDefault();$('play').click()}
- if(e.key==='ArrowRight'){e.preventDefault();seek(active.find(x=>x[0]>now()+.01)?.[0]??total)}
- if(e.key==='ArrowLeft'){e.preventDefault();seek(active.findLast(x=>x[0]<now()-.01)?.[0]??0)}
+ if(e.key==='ArrowRight'){e.preventDefault();seek(active[beatIndex(now()+.01)]?.[0]??total)}
+ if(e.key==='ArrowLeft'){e.preventDefault();seek(active[beatIndex(now()-.01)-1]?.[0]??0)}
 });
+// Read only container metadata before deciding whether to decode or stream.
+function probe(file){
+ return new Promise((resolve,reject)=>{
+  const a=new Audio();a.preload='metadata';a.src=URL.createObjectURL(file);
+  const finish=error=>{
+   clearTimeout(timeout);pending=null;a.onloadedmetadata=a.onerror=null;
+   if(error){dispose(a);reject(Error(error))}else resolve(a)
+  };
+  const timeout=setTimeout(()=>finish('Timed out reading audio metadata.'),30000);
+  pending=()=>finish('Cancelled.');
+  a.onloadedmetadata=()=>finish();
+  a.onerror=()=>finish('Try a browser-supported audio format such as MP3 or PCM WAV.')
+ })
+}
+async function wavLayout(file,duration){
+ const head=new DataView(await file.slice(0,65536).arrayBuffer());
+ const tag=i=>String.fromCharCode(...new Uint8Array(head.buffer,i,4));
+ if(head.byteLength<44||tag(0)!=='RIFF'||tag(8)!=='WAVE')return;
+ let codec,bytes,rate,stride;
+ for(let i=12;i+8<=head.byteLength;){
+  const key=tag(i),size=head.getUint32(i+4,true);i+=8;
+  if(key==='fmt '&&size>=16&&i+size<=head.byteLength){
+   codec=head.getUint16(i,true);if(codec===65534&&size>=40)codec=head.getUint16(i+24,true);
+   rate=head.getUint32(i+4,true);stride=head.getUint16(i+12,true);bytes=head.getUint16(i+14,true)/8
+  }
+  if(key==='data'){
+   if(!((codec===1&&[1,2,3,4].includes(bytes))||(codec===3&&bytes===4)))return;
+   if(rate<8000||rate>384000||stride<bytes||stride>256||i+size>file.size)return;
+   const frames=Math.floor(size/stride);
+   if(Math.abs(frames/rate-duration)>.1)return;
+   return {codec,bytes,rate,stride,frames,offset:i}
+  }
+  i+=size+(size%2)
+ }
+}
+// Keep a first-channel preview for tempo estimation and a bounded peak pyramid.
+async function scanWav(file,layout,player,token){
+ const {codec,bytes,rate,stride,frames,offset}=layout;
+ const step=Math.max(1,Math.floor(rate/12000)),end=Math.min(frames,rate*90);
+ const sample=new Float32Array(Math.ceil(end/step));
+ const fine=new Float32Array(Math.min(4000000,Math.ceil(frames/rate*180)));
+ const coarse=new Float32Array(16000);
+ const chunk=Math.floor(2*MiB/stride);
+ let ready=false,previous=0;
+ for(let base=0;base<frames;base+=chunk){
+  const limit=Math.min(frames,base+chunk);
+  const view=new DataView(await file.slice(offset+base*stride,offset+limit*stride).arrayBuffer());
+  if(ready?media!==player:token!==generation)return;
+  for(let f=base;f<limit;f++){
+   const i=(f-base)*stride;
+   const v=codec===3?view.getFloat32(i,true):bytes===1?(view.getUint8(i)-128)/128:
+    bytes===2?view.getInt16(i,true)/32768:bytes===3?(view.getInt8(i+2)*65536+view.getUint16(i,true))/8388608:view.getInt32(i,true)/2147483648;
+   if(!Number.isFinite(v))continue;
+   if(f<end&&f%step===0)sample[f/step]=v;
+   const bin=Math.floor(f*fine.length/frames),peak=Math.min(1,Math.abs(v));
+   if(peak>fine[bin])fine[bin]=peak
+  }
+  if(!ready&&limit>=end){
+   const [speed,offset,ok]=estimate({sampleRate:rate/step,getChannelData:()=>sample});
+   load(player,file.name,speed,offset,ok?'Local WAV · estimated grid':'Local WAV · manual grid');
+   peaks=fine;overview=coarse;ready=true;
+   $('status').textContent=ok?'Tempo estimated from the first '+Math.ceil(end/rate)+' seconds.':'No clear pulse. Use Tap or import detector JSON.'
+  }
+  if(ready){
+   const stop=Math.floor(limit*fine.length/frames);
+   for(;previous<stop;previous++){
+    const k=Math.floor(previous*coarse.length/fine.length);
+    coarse[k]=Math.max(coarse[k],fine[previous])
+   }
+   $('progress').textContent=limit===frames?'':'Drawing waveform · '+Math.floor(limit*100/frames)+'%';
+   if(!running)draw()
+  }
+ }
+}
+async function openAudio(file,token){
+ $('status').textContent='Reading local audio…';
+ const player=await probe(file);
+ try{
+  if(token!==generation)return;
+  const duration=player.duration;
+  if(!Number.isFinite(duration)||duration<.1||duration>MAX_TIME)throw Error('Choose audio between 0.1 seconds and 12 hours.');
+  if(duration<=900&&file.size<=80*MiB){
+   $('status').textContent='Decoding audio and estimating tempo…';
+   let a;
+   try{a=await context().decodeAudioData(await file.arrayBuffer())}catch{/* Use the media player when buffer decoding is unavailable. */}
+   if(token!==generation)return;
+   if(a&&a.duration>=.1&&a.duration<=MAX_TIME){
+    const [speed,offset,ok]=estimate(a);load(a,file.name,speed,offset,ok?'Local estimate · 4/4':'Manual grid · default tempo');
+    $('status').textContent=ok?'Estimated from the first '+Math.ceil(Math.min(90,total))+' seconds. Verify the grid by ear or import detector JSON.':'No clear pulse. Use Tap or import detector JSON.';
+    return
+   }
+  }
+  const layout=await wavLayout(file,duration);
+  if(token!==generation)return;
+  if(layout){
+   $('status').textContent='Reading a WAV preview for tempo analysis…';
+   await scanWav(file,layout,player,token);
+   return
+  }
+  load(player,file.name,120,0,'Local stream · manual grid');
+  $('status').textContent='Streaming from your device without a waveform. Tap the tempo or import detector JSON. For full analysis of long sets, use PCM WAV.'
+ }finally{if(media!==player&&player.hasAttribute('src'))dispose(player)}
+}
 for(let id of ['audio','json']){
  $(id+'Btn').onclick=()=>$(id).click();
  $(id).onchange=async e=>{
- const file=e.target.files[0];if(!file)return;e.target.value='';const token=++generation;pause();
+ const file=e.target.files[0];if(!file)return;e.target.value='';const token=++generation;pending?.();pause();
  try{
  if(id==='audio'){
- if(file.size>80*1024*1024)throw Error('Please select audio under 80 MB.');
- $('status').textContent='Decoding audio and estimating tempo…';
- const a=await context().decodeAudioData(await file.arrayBuffer());if(token!==generation)return;
- if(a.duration>900||a.duration<.1)throw Error('Choose a track between 0.1 seconds and 15 minutes.');
- const [speed,phase,ok]=estimate(a);load(a,file.name,speed,phase,ok?'Local estimate · 4/4':'Manual grid · default tempo');
- $('status').textContent=ok?'Estimated from the first '+Math.ceil(Math.min(90,total))+' seconds. Verify the grid by ear or import detector JSON.':'No clear pulse. Use Tap or import detector JSON.';
+ await openAudio(file,token)
  }else{
- if(file.size>5*1024*1024)throw Error('Select a JSON file smaller than 5 MB.');
+ if(file.size>32*MiB)throw Error('Select a JSON file up to 32 MiB.');
  const data=JSON.parse(await file.text());if(token!==generation)return;
- const valid=list=>Array.isArray(list)&&list.length>=2&&list.length<=25000&&list.every((pair,i)=>Array.isArray(pair)&&Number.isFinite(pair[0])&&pair[0]>=0&&pair[0]<=7200&&(!i||pair[0]>list[i-1][0])&&Number.isInteger(pair[1])&&pair[1]>=1&&pair[1]<=4);
- const detected=data.beats,grid=Array.isArray(data.grid?.beats)?data.grid.beats.map(x=>[x.us/1e6,x.bar]):null;
+ const valid=list=>Array.isArray(list)&&list.length>=2&&list.length<=MAX_BEATS&&list.every((pair,i)=>Array.isArray(pair)&&Number.isFinite(pair[0])&&pair[0]>=0&&pair[0]<MAX_TIME&&(!i||pair[0]>list[i-1][0])&&Number.isInteger(pair[1])&&pair[1]>=1&&pair[1]<=4);
+ const detected=data.beats,grid=Array.isArray(data.grid?.beats)&&data.grid.beats.length<=MAX_BEATS?data.grid.beats.map(x=>[x.us/1e6,x.bar]):null;
  if(!valid(detected))throw Error('Expected at least two ordered [seconds, beat] pairs from detect.py.');
- const len=Number.isFinite(data.duration)&&data.duration>detected.at(-1)[0]&&data.duration<=7200?data.duration:detected.at(-1)[0]+.5;
+ const len=Number.isFinite(data.duration)&&data.duration>detected.at(-1)[0]&&data.duration<=MAX_TIME?data.duration:Math.min(MAX_TIME,detected.at(-1)[0]+.5);
  if(!track||!fileName){track=null;peaks=[];total=len;phase=0;base=bpm=120;$('title').textContent=file.name;$('click').checked=true}
  $('badge').textContent=track?'Local audio + imported markers':'Imported markers · click only';
  position=0;shift=0;sets={beats:detected,grid};mode.options[1].disabled=false;mode.options[2].disabled=!valid(grid);mode.value='beats';

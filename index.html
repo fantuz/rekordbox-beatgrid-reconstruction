@@ -43,6 +43,12 @@ canvas{width:100%;height:clamp(200px,29vh,335px);display:block;cursor:crosshair;
 #overview{height:60px;border-top:1px solid var(--line);cursor:pointer}
 .strip{padding:16px 24px}
 .strip label{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+.practice{border-top:1px solid var(--line);background:#181720}
+.practice button{padding:0 12px;min-width:42px}
+.practice button[aria-pressed=true]{color:#191923;background:var(--vio);border-color:var(--vio)}
+#repeatInfo{flex:1;min-width:175px;color:var(--mut);font-size:14px}
+#repeatInfo.active{color:var(--vio);font-variant-numeric:tabular-nums}
+#stepBack,#stepForward{padding:0 9px}
 input[type=checkbox]{width:17px;height:17px}
 input[type=range]{max-width:100px}
 .panels{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin:16px 0}
@@ -59,7 +65,8 @@ summary{cursor:pointer;color:var(--fg);font-weight:550}
 details a{text-decoration:underline}
 code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--vio);overflow-wrap:anywhere;font-size:14px}
 @media(max-width:840px){.panels{grid-template-columns:1fr}.head{margin-top:24px}.strip,.panel,.source{padding:15px}.controls{gap:6px}button,select{padding:0 11px}.strip{gap:16px}}
-@media(max-width:480px){.head p{font-size:14px}.strip{padding:12px}.strip .controls{width:100%;justify-content:space-between}.source strong{font-size:16px}.source{gap:9px}.panel .row{gap:8px}.panel button{padding:0 10px}.label{font-size:11px}#clock{font-size:18px}input[type=range]{width:78px}}
+@media(max-width:480px){.head p{font-size:14px}.strip{padding:12px}.strip .controls{width:100%;justify-content:space-between}.source strong{font-size:16px}.source{gap:9px}.panel .row{gap:8px}.panel button{padding:0 10px}.label{font-size:11px}#clock{font-size:18px}input[type=range]{width:78px}.strip.practice{gap:10px}.practice button{padding:0 8px;min-width:34px}.practice .label{letter-spacing:.03em}.practice #repeatInfo{font-size:13px}.strip label{gap:3px}.strip button.play{min-width:85px}}
+@media(max-width:360px){.strip select{padding:0 5px;font-size:13px}.strip input[type=range]{width:60px}.strip label{font-size:13px}.practice .controls{gap:3px}.practice button{font-size:13px}.practice #repeatInfo{font-size:12px}}
 </style>
 </head>
 <body>
@@ -81,7 +88,14 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 <div class="controls"><button id="rew" aria-label="Return to start" title="Return to start">|◀</button><button class="play" id="play">▶ Play</button>
 <label><input id="click" type="checkbox" checked>Click</label><label><input id="loop" type="checkbox">Loop</label></div>
 <div class="controls"><label>Level <input type="range" id="level" min="0" max="1" step=".01" value=".62"></label>
-<select id="zoom" aria-label="View width"><option value="2">2 sec</option><option value="4">4 sec</option><option value="8" selected>8 sec</option><option value="16">16 sec</option><option value="32">32 sec</option></select></div>
+<select id="rate" aria-label="Playback speed" title="Playback speed and pitch"><option value=".5">0.5×</option><option value=".75">0.75×</option><option value=".9">0.9×</option><option value="1" selected>1×</option><option value="1.1">1.1×</option><option value="1.25">1.25×</option></select>
+<select id="zoom" aria-label="View width"><option value=".5">0.5 sec</option><option value="1">1 sec</option><option value="2">2 sec</option><option value="4">4 sec</option><option value="8" selected>8 sec</option><option value="16">16 sec</option><option value="32">32 sec</option></select></div>
+</div>
+<div class="strip practice">
+<div id="repeat" class="controls" role="group" aria-label="Repeat beats"><span class="label">Beat loop</span>
+<button data-beats="1" aria-pressed="false">1</button><button data-beats="2" aria-pressed="false">2</button><button data-beats="4" aria-pressed="false">4</button><button data-beats="8" aria-pressed="false">8</button><button data-beats="16" aria-pressed="false">16</button></div>
+<span id="repeatInfo" role="status">Select a length to repeat from the current beat.</span>
+<div class="controls"><button id="stepBack" aria-label="Previous beat">← Beat</button><button id="stepForward" aria-label="Next beat">Beat →</button><button id="anchor" title="Place beat one of the local grid at the playhead">Set beat 1 here</button></div>
 </div>
 </section>
 <div class="panels">
@@ -96,6 +110,11 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 </section>
 </div>
 <div id="status" role="status"></div><div id="progress" class="note"></div>
+<details><summary>How to adjust and practise a section</summary>
+<p>Pause at a downbeat and zoom to 0.5 seconds for fine positioning. In Local grid, choose <strong>Set beat 1 here</strong> to align the entire grid to the playhead. Tempo changes pivot around that point. Reset restores the original estimate.</p>
+<p>Choose 1, 2, 4, 8 or 16 beats to repeat a section from the current beat. Press the active length again to release it. Seeking outside a section or editing the grid clears the beat loop. The Loop checkbox repeats the entire track instead.</p>
+<p>The speed selector changes playback speed and pitch together on supported browsers. Grid times and exports stay at the original tempo. Streamed audio may briefly pause when returning to the start of a loop.</p>
+</details>
 <details><summary>How to compare a reconstructed rekordbox grid</summary>
 <p>Open your audio first, then import JSON from the <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction#usage">Python detector</a>. Choose Detected beats for the original timing or Fitted grid for the constant-tempo reconstruction. Without matching audio you can still audition the markers with the click.</p>
 <code>python detect.py track.mp3 --model model8 --grid --json beats.json</code>
@@ -110,6 +129,7 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 const $=id=>document.getElementById(id), mode=$('mode'), clamp=(x,a,b)=>Math.min(b,Math.max(x,a));
 const MAX_TIME=12*3600, MAX_BEATS=300000, MiB=1024*1024;
 let media=null,mediaNode=null,waiting=false,overview=[],pending=null;
+let rate=1,anchor=null,repeat=null,nextPass=0;
 let ctx,master,track=null,position=0,start=0,running=false,node,timer,next=0,ticks=[],active=[],total=16,bpm=120,phase=0,shift=0,base=120,sets={},first=0,last=8,peaks=[],taps=[],fileName='',generation=0;
 function context(){
  if(!ctx){ctx=new AudioContext();master=ctx.createGain();master.gain.value=+$('level').value;master.connect(ctx.destination)}
@@ -155,13 +175,13 @@ function dispose(a){
  const url=a.src;a.pause();a.removeAttribute('src');a.load();URL.revokeObjectURL(url)
 }
 function load(a,name,speed,offset,kind){
- pause();
+ pause();anchor=null;rate=1;$('rate').value='1';setRepeat(null);
  if(media){media.onplaying=media.onwaiting=media.onerror=media.onended=null;mediaNode?.disconnect();dispose(media);mediaNode=null}
  media=a instanceof HTMLMediaElement?a:null;
  if(media){
   media.onplaying=()=>{if(running&&waiting){waiting=false;reschedule()}};
   media.onwaiting=()=>{waiting=true;clearTicks()};
-  media.onended=()=>{if(running){pause();position=total;if($('loop').checked)play()}};
+  media.onended=()=>{if(running){pause();position=total;if(repeat||$('loop').checked)play()}};
   media.onerror=()=>{pause();$('status').textContent='Playback stopped. This browser could not read the track.'};
  }
  position=0;track=a;total=a.duration;fileName=kind==='Synthesized demo'?'':name;sets={};phase=offset;base=bpm=speed;shift=0;taps=[];
@@ -174,31 +194,77 @@ function makePeaks(){
  for(let i=0;i<samples.length;i+=step){let v=0;for(let j=i;j<Math.min(i+step,samples.length);j+=2)v=Math.max(v,Math.abs(samples[j]));peaks.push(Math.min(1,v))}
 }
 function rebuild(){
+ setRepeat(null);
  let list=[],local=mode.value==='local';
- if(local){for(let i=0;i*60/bpm+phase<total+Math.abs(shift);i++)list.push([phase+i*60/bpm,i%4+1])}
+ if(local){
+  const origin=anchor??phase,period=60/bpm;
+  for(let i=Math.ceil(-(origin+shift)/period-1e-8);origin+i*period+shift<total;i++){
+   list.push([origin+i*period,((i%4)+4)%4+1])
+  }
+ }
  else{list=sets[mode.value];bpm=Math.round((list.length-1)*6000/(list.at(-1)[0]-list[0][0]))/100}
  active=list.map(([t,b])=>[Math.round((t+shift)*1e6)/1e6,b]).filter(([t])=>t>=0&&t<total);
  $('count').textContent=active.length;$('down').textContent=active.filter(x=>x[1]===1).length;
  $('tempo').value=bpm;for(let id of ['tempo','tap','half','double'])$(id).disabled=!local;
+ $('anchor').disabled=!local;
+ for(let button of $('repeat').querySelectorAll('button'))button.disabled=active.length<+button.dataset.beats;
  $('offset').textContent=Math.round(shift*1000)+' ms';$('duration').textContent=format(total);
  $('save').disabled=active.length<2;
- $('summary').textContent=local?'Adjustable 4/4 grid. Tap at least three times to set the tempo.':(mode.value==='beats'?'Original beat timing':'Constant grid from microsecond positions')+' · average tempo shown. Switch to Local grid for manual tempo.';
+ $('summary').textContent=local?(anchor===null?'Adjustable 4/4 grid. Tap at least three times to set the tempo.':'Beat 1 anchored at '+format(anchor)+' before nudging. Reset restores the original grid.'):(mode.value==='beats'?'Original beat timing':'Constant grid from microsecond positions')+' · average tempo shown. Switch to Local grid for manual tempo.';
  reschedule();draw()
 }
-function now(){return running?Math.min(total,media?media.currentTime:ctx.currentTime-start):position}
+// Web Audio loops on the sample clock. Keep an unwrapped time for scheduling
+// clicks across the next loop boundary, even before the playhead wraps.
+function elapsed(){return media?media.currentTime:(ctx.currentTime-start)*rate}
+function now(){
+ if(!running)return position;
+ const t=elapsed();
+ return repeat&&!media&&t>=repeat.end?repeat.begin+(t-repeat.begin)%repeat.length:clamp(t,0,total)
+}
+function setRepeat(section){
+ const restart=running&&repeat!==section;
+ if(restart)pause();
+ repeat=section;
+ if(section)$('loop').checked=false;
+ for(let b of $('repeat').querySelectorAll('button'))b.setAttribute('aria-pressed',section?.beats===+b.dataset.beats);
+ $('repeatInfo').classList.toggle('active',!!section);
+ $('repeatInfo').textContent=section?format(section.begin)+' – '+format(section.end)+' · Press again to exit':'Select a length to repeat from the current beat.';
+ if(restart)play()
+}
+function loopBeats(beats){
+ if(repeat?.beats===beats){setRepeat(null);draw();return}
+ const from=repeat?.from??clamp(beatIndex(now()+.000001)-1,0,active.length-1);
+ const begin=active[from][0],to=from+beats;
+ const end=active[to]?.[0]??Math.min(total,active.at(-1)[0]+60/bpm);
+ if(to>active.length||end-begin<.05){
+  $('repeatInfo').textContent='Choose a shorter loop or an earlier beat.';return
+ }
+ const on=running;pause();setRepeat({from,beats,begin,end,length:end-begin});
+ position=begin;if(on)play();draw()
+}
 function pause(){if(!running)return;position=now();running=false;clearInterval(timer);media?.pause();if(node)node.stop();node=null;clearTicks();$('play').textContent='▶ Play';draw()}
 function play(){
  context();ctx.resume();if(running)return;
+ if(repeat&&(position<repeat.begin||position>=repeat.end))position=repeat.begin;
  if(position>=total)position=0;
- running=true;start=ctx.currentTime-position;
+ running=true;start=ctx.currentTime-position/rate;
  if(media){
   if(!mediaNode){mediaNode=ctx.createMediaElementSource(media);mediaNode.connect(master)}
+  media.preservesPitch=false;media.playbackRate=rate;
   waiting=true;media.currentTime=position;
   const playing=media;media.play().catch(e=>{if(playing===media&&e.name!=='AbortError'){pause();$('status').textContent='Playback failed. '+e.message}})
- }else if(track){node=ctx.createBufferSource();node.buffer=track;node.connect(master);node.start(0,position)}
+ }else if(track){
+  node=ctx.createBufferSource();node.buffer=track;node.playbackRate.value=rate;
+  if(repeat){node.loop=true;node.loopStart=repeat.begin;node.loopEnd=repeat.end}
+  node.connect(master);node.start(0,position)
+ }
  $('play').textContent='Ⅱ Pause';reschedule();timer=setInterval(schedule,25)
 }
-function seek(x){let on=running;pause();position=clamp(x,0,total);if(on&&position<total)play();draw()}
+function seek(x){
+ const on=running;pause();position=clamp(x,0,total);
+ if(repeat&&(position<repeat.begin||position>=repeat.end))setRepeat(null);
+ if(on&&position<total)play();draw()
+}
 function clearTicks(){for(let tick of ticks)tick.stop();ticks=[]}
 function beatIndex(t){
  let lo=0,hi=active.length;
@@ -206,15 +272,34 @@ function beatIndex(t){
  return lo
 }
 function reschedule(){
- if(!running)return;clearTicks();next=beatIndex(now()-.01);schedule()
+ if(!running)return;
+ clearTicks();next=beatIndex(now()-.01);
+ nextPass=0;
+ if(repeat){
+  next=Math.max(repeat.from,next);
+  if(!media)nextPass=Math.max(0,Math.floor((elapsed()-repeat.begin)/repeat.length))
+ }
+ schedule()
 }
 function schedule(){
  if(!running||(media&&(waiting||media.seeking)))return;
- let t=now();if(t>=total){pause();if($('loop').checked)play();return}
- while(next<active.length&&active[next][0]<t+.13){
- const [sec,b]=active[next++];
- if(!$('click').checked||sec<t-.03)continue;
- let osc=ctx.createOscillator(),amp=ctx.createGain(),when=Math.max(ctx.currentTime,(media?ctx.currentTime-t:start)+sec);
+ const t=elapsed();
+ if(media&&repeat&&t>=repeat.end){seek(repeat.begin);return}
+ if(!repeat&&t>=total){pause();if($('loop').checked)play();return}
+ if(!$('click').checked)return;
+ if(repeat&&!media&&t>=repeat.end+(nextPass+1)*repeat.length){
+  nextPass=Math.floor((t-repeat.begin)/repeat.length);next=repeat.from
+ }
+ while(true){
+ if(repeat&&next>=repeat.from+repeat.beats){
+  if(media)break;
+  next=repeat.from;nextPass++
+ }
+ if(next>=active.length)break;
+ const [sec,b]=active[next],delta=(sec+nextPass*(repeat?.length??0)-t)/rate;
+ if(delta>=.13)break;
+ next++;if(delta<-.03)continue;
+ let osc=ctx.createOscillator(),amp=ctx.createGain(),when=ctx.currentTime+Math.max(0,delta);
  osc.frequency.value=b===1?1550:930;amp.gain.setValueAtTime(.44,when);amp.gain.exponentialRampToValueAtTime(.0001,when+.065);
  osc.connect(amp);amp.connect(master);osc.start(when);osc.stop(when+.07);ticks.push(osc);osc.onended=()=>{ticks=ticks.filter(x=>x!==osc)}
  }
@@ -225,6 +310,11 @@ function paint(id,a,b,pos,small){
  if(!w)return;
  if(el.width!==Math.round(w*scale)||el.height!==Math.round(h*scale)){el.width=Math.round(w*scale);el.height=Math.round(h*scale)}
  const c=el.getContext('2d'),x=t=>(t-a)*w/(b-a);c.setTransform(scale,0,0,scale,0,0);c.clearRect(0,0,w,h);
+ if(repeat){
+  const left=x(repeat.begin),right=x(repeat.end);
+  c.fillStyle='#a682ff38';c.fillRect(left,0,Math.max(2,right-left),h);
+  c.fillStyle='#bda6ff';c.fillRect(left,0,right-left,3);c.fillRect(left,0,2,h);c.fillRect(right-2,0,2,h)
+ }
  if(!small){c.fillStyle='#23222d';for(let i=1;i<=7;i++)c.fillRect(0,h*i/8,w,1);
  c.font='12px Consolas,monospace';c.textAlign='left';
  let space=-60;
@@ -260,17 +350,27 @@ function animate(){if(running)draw();requestAnimationFrame(animate)}
 function speed(n){if(Number.isFinite(n)&&n>=20&&n<=400)bpm=Math.round(n*100)/100;rebuild()}
 $('play').onclick=()=>running?pause():play();$('rew').onclick=()=>seek(0);$('demo').onclick=demo;
 $('click').onchange=reschedule;$('level').oninput=()=>{if(ctx)master.gain.value=+$('level').value};
+$('loop').onchange=()=>{if($('loop').checked){setRepeat(null);draw()}};
+$('repeat').onclick=e=>{if(e.target.dataset.beats)loopBeats(+e.target.dataset.beats)};
+$('rate').onchange=()=>{const on=running;pause();rate=+$('rate').value;if(on)play()};
+$('stepBack').onclick=()=>seek(active[beatIndex(now()-.01)-1]?.[0]??0);
+$('stepForward').onclick=()=>seek(active[beatIndex(now()+.01)]?.[0]??total);
+$('anchor').onclick=()=>{
+ const t=now();
+ if(t>=total){$('status').textContent='Seek to a point within the track to set beat one.';return}
+ anchor=t;shift=0;rebuild()
+};
 $('zoom').onchange=draw;window.onresize=draw;
 for(let id of ['wave','overview'])$(id).onclick=e=>{let f=e.offsetX/$(id).clientWidth;seek(id==='wave'?first+(last-first)*f:total*f)};
 $('tempo').onchange=e=>speed(+e.target.value);$('double').onclick=()=>speed(bpm*2);$('half').onclick=()=>speed(bpm/2);
 $('tap').onclick=()=>{let t=performance.now();if(t-taps.at(-1)>3000)taps=[];taps.push(t);taps=taps.slice(-8);if(taps.length>=3)speed(60000*(taps.length-1)/(t-taps[0]))};
 $('back').onclick=()=>{shift-=.005;rebuild()};$('forward').onclick=()=>{shift+=.005;rebuild()};
-$('reset').onclick=()=>{bpm=base;shift=0;taps=[];rebuild()};mode.onchange=$('reset').onclick;
+$('reset').onclick=()=>{bpm=base;anchor=null;shift=0;taps=[];rebuild()};mode.onchange=$('reset').onclick;
 document.addEventListener('keydown',e=>{
  if(e.target.closest('input,select,summary,a')||(e.code==='Space'&&e.target.closest('button')))return;
  if(e.code==='Space'){e.preventDefault();$('play').click()}
- if(e.key==='ArrowRight'){e.preventDefault();seek(active[beatIndex(now()+.01)]?.[0]??total)}
- if(e.key==='ArrowLeft'){e.preventDefault();seek(active[beatIndex(now()-.01)-1]?.[0]??0)}
+ if(e.key==='ArrowRight'){e.preventDefault();$('stepForward').click()}
+ if(e.key==='ArrowLeft'){e.preventDefault();$('stepBack').click()}
 });
 // Read only container metadata before deciding whether to decode or stream.
 function probe(file){

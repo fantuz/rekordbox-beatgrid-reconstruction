@@ -71,7 +71,15 @@ jobs:
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             case "$RUNNER_OS" in
-              Linux) sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg ;;
+              Linux)
+                # FFmpeg comes from Ubuntu. Ignore unrelated third-party feeds
+                # for these two commands only, keeping signature checks enabled.
+                sources=/etc/apt/sources.list.d/ubuntu.sources
+                if [[ ! -s "$sources" ]]; then sources=/etc/apt/sources.list; fi
+                repo=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=-)
+                sudo apt-get "${repo[@]}" update
+                sudo apt-get "${repo[@]}" install -y --no-install-recommends ffmpeg
+                ;;
               macOS)
                 # Keep Intel CI within the job budget even without Homebrew bottles.
                 if [[ "$RUNNER_ARCH" == "X64" ]]; then

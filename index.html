@@ -67,10 +67,17 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 @media(max-width:840px){.panels{grid-template-columns:1fr}.head{margin-top:24px}.strip,.panel,.source{padding:15px}.controls{gap:6px}button,select{padding:0 11px}.strip{gap:16px}}
 @media(max-width:480px){.head p{font-size:14px}.strip{padding:12px}.strip .controls{width:100%;justify-content:space-between}.source strong{font-size:16px}.source{gap:9px}.panel .row{gap:8px}.panel button{padding:0 10px}.label{font-size:11px}#clock{font-size:18px}input[type=range]{width:78px}.strip.practice{gap:10px}.practice button{padding:0 8px;min-width:34px}.practice .label{letter-spacing:.03em}.practice #repeatInfo{font-size:13px}.strip label{gap:3px}.strip button.play{min-width:85px}}
 @media(max-width:360px){.strip select{padding:0 5px;font-size:13px}.strip input[type=range]{width:60px}.strip label{font-size:13px}.practice .controls{gap:3px}.practice button{font-size:13px}.practice #repeatInfo{font-size:12px}}
+.adaptive{border-top:1px solid var(--line);padding:15px 24px}
+.adaptive .row{gap:10px}
+#trend{height:70px;margin-top:10px;background:#121219;border-radius:8px}
+#trend[hidden],#bpmNow[hidden]{display:none}
+#bpmNow{color:var(--lime);font-size:18px}
+#advice{margin-top:8px}
+@media(max-width:480px){.adaptive{padding:12px}.adaptive button{font-size:13px;padding:0 9px}}
 </style>
 </head>
 <body>
-<nav><a href="../">← fantuz &nbsp; / &nbsp; Browser Studio</a><a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction">GitHub ↗</a></nav>
+<nav><a href="https://fantuz.github.io/">← fantuz &nbsp; / &nbsp; Browser Studio</a><a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction">GitHub ↗</a></nav>
 <main>
 <div class="head">
 <div><h1>Beatgrid <span>Studio</span></h1><p>Open up to 12 hours of audio. Files stay in this browser.</p></div>
@@ -97,10 +104,19 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 <span id="repeatInfo" role="status">Select a length to repeat from the current beat.</span>
 <div class="controls"><button id="stepBack" aria-label="Previous beat">← Beat</button><button id="stepForward" aria-label="Next beat">Beat →</button><button id="anchor" title="Place beat one of the local grid at the playhead">Set beat 1 here</button></div>
 </div>
+<section class="adaptive" aria-label="WebAssembly tempo analysis">
+<div class="row">
+<span class="label">Adaptive tempo · WebAssembly</span>
+<span id="bpmNow" class="mono" hidden></span>
+<div class="controls"><button id="tempoDemo">120 → 100 demo</button><button class="primary" id="scan">Analyse tempo</button></div>
+</div>
+<div id="advice" class="note" role="status"></div>
+<canvas id="trend" hidden aria-label="Local tempo over time. Click to seek."></canvas>
+</section>
 </section>
 <div class="panels">
 <section class="panel" aria-label="Grid controls">
-<div class="row"><label class="label" for="mode">Beat source</label><select id="mode"><option value="local">Local grid</option><option value="beats" disabled>Detected beats</option><option value="grid" disabled>Fitted grid</option></select></div>
+<div class="row"><label class="label" for="mode">Beat source</label><select id="mode"><option value="local">Local grid</option><option value="beats" disabled>Detected beats</option><option value="grid" disabled>Fitted grid</option><option value="adaptive" disabled>Adaptive grid</option></select></div>
 <div class="row"><label for="tempo" class="label">Tempo · BPM</label><div class="controls"><button id="half" aria-label="Halve tempo">½</button><input class="numb" type="number" min="20" max="400" step="0.01" id="tempo"><button id="double" aria-label="Double tempo">×2</button><button id="tap">Tap</button></div></div>
 <div class="row"><span class="label">Nudge</span><div class="controls"><button id="back" aria-label="Shift earlier by 5 milliseconds">−5</button><output id="offset">0 ms</output><button id="forward" aria-label="Shift later by 5 milliseconds">+5</button><button id="reset">Reset</button></div></div>
 </section>
@@ -115,17 +131,122 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 <p>Choose 1, 2, 4, 8 or 16 beats to repeat a section from the current beat. Press the active length again to release it. Seeking outside a section or editing the grid clears the beat loop. The Loop checkbox repeats the entire track instead.</p>
 <p>The speed selector changes playback speed and pitch together on supported browsers. Grid times and exports stay at the original tempo. Streamed audio may briefly pause when returning to the start of a loop.</p>
 </details>
-<details><summary>How to compare a reconstructed rekordbox grid</summary>
-<p>Open your audio first, then import JSON from the <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction#usage">Python detector</a>. Choose Detected beats for the original timing or Fitted grid for the constant-tempo reconstruction. Without matching audio you can still audition the markers with the click.</p>
-<code>python detect.py track.mp3 --model model8 --grid --json beats.json</code>
+<details><summary>How to compare adaptive and reconstructed grids</summary>
+<p>Choose <strong>120 → 100 demo</strong> or open a decoded track and choose <strong>Analyse tempo</strong>. Click the curve to seek. The green readout shows the local BPM at the playhead. The tempo field shows the average. Switch Beat source to Local grid to hear the difference.</p>
+<p>The adaptive scan uses the first decoded channel, eight-second pulse windows and nearby beat intervals. It measures changes in pulse and builds a browser estimate from attacks. Beat one starts at the first retained attack. Ambiguous rhythms and weak attacks can produce missing beats or incorrect bar positions.</p>
+<p>For the full neural detector or streamed files, open the audio first, then import JSON from the <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction#usage">Python detector</a>. Choose Detected beats for the original observations or Fitted grid for refined timing. Without matching audio you can still audition the markers with the click.</p>
+<code>python detect.py track.mp3 --mode dynamic --grid --json beats.json</code>
 <p>The browser’s local grid uses a simple pulse estimate for steady 4/4 music. It can miss the downbeat, follow half time or drift. Adjust the tempo and nudge the grid by ear. The neural detector runs separately in Python. This site contains no model weights.</p>
 <p>Audio plays from your device with no upload or fixed file-size limit. The timeline supports up to 12 hours, depending on browser and codec support. Large files stream locally to keep memory use down. For full waveform analysis on long sets, use standard PCM WAV. With other long tracks you can still play, seek, tap the tempo and import markers.</p>
 <p>Export saves the displayed beat times in seconds and their positions within the bar. It does not modify audio or rekordbox databases. Import accepts detector JSON up to 32 MiB and 300,000 beats per grid.</p>
 </details>
 </main>
-<footer><span>Beatgrid Reconstruction · Independent browser edition</span><a href="../">More tools ↗</a></footer>
+<footer><span>Beatgrid Reconstruction · Browser edition</span><a href="https://fantuz.github.io/">More tools ↗</a></footer>
 <script>
 'use strict';
+// Browser adapter for the freestanding tempo.rs exports. Every window is
+// consumed before reusing the module's shared input and output buffers.
+function tempoEngine(wasm) {
+  const put = values => new Float64Array(wasm.memory.buffer, wasm.input(), values.length).set(values);
+  const take = length => new Float64Array(wasm.memory.buffer, wasm.output(), length);
+  return {
+    pulse(channel, rate) {
+      if (rate < 8000 || rate > 192000 || channel.length > 8 * rate) throw Error('Unsupported analysis window');
+      new Float32Array(wasm.memory.buffer, wasm.input(), channel.length).set(channel);
+      const count = wasm.pulse(rate, channel.length);
+      if (!count) return null;
+      const data = take(count + 4);
+      return {period: data[0], first: data[1], strength: data[2], tick: data[3], env: data.subarray(4)};
+    },
+    mode(periods) {
+      if (periods.length > 8192) throw Error('Too many windows');
+      put(periods);
+      return wasm.varied(periods.length) ? 'dynamic' : 'normal';
+    },
+    tempos(times) {
+      if (times.length > 8192) throw Error('Too many markers');
+      put(times);
+      if (!wasm.tempos(times.length)) throw Error('No reliable local tempo. Try a manual grid.');
+      return Array.from(take(times.length));
+    }
+  };
+}
+
+// The Python program uses neural observations. Here we build an independent
+// sequence of attacks, retaining the centre of overlapping windows only.
+function collectAttacks(hits, p, start, left, right) {
+  if (!p) return;
+  const peak = Math.max(...p.env);
+  for (let i = 0; i < p.env.length; i++) {
+    const time = start + i * p.tick;
+    const strength = p.env[i] / peak;
+    if (time < left || time >= right || strength < .09) continue;
+    const last = hits.at(-1);
+    if (last && time - last.time < .08) {
+      if (strength <= last.strength) continue;
+      hits.pop();
+    }
+    hits.push({time, strength, period: p.period});
+  }
+}
+
+// Prefer a strong sequence one local beat apart, permitting a tempo step.
+// No invented beats in rests. Long gaps start a new sequence of four.
+function trackAttacks(hits) {
+  const rows = [];
+  let best;
+  function finish() {
+    if (!best?.prev) return;
+    const chain = [];
+    for (let h = best; h; h = h.prev) chain.push(h.time);
+    chain.reverse().forEach((time, i) => rows.push([time, i % 4 + 1]));
+  }
+  for (let i = 0; i < hits.length; i++) {
+    const hit = hits[i];
+    if (i && hit.time - hits[i - 1].time > 1.1) {finish(); best = null}
+    hit.score = hit.strength;
+    for (let j = i - 1; j >= 0; j--) {
+      const prev = hits[j], dt = hit.time - prev.time;
+      if (dt > 1.1) break;
+      if (dt < .25) continue;
+      const error = Math.min(Math.abs(dt / hit.period - 1), Math.abs(dt / prev.period - 1));
+      const score = prev.score + hit.strength + .4 - 3 * error;
+      if (score > hit.score) {hit.score = score; hit.prev = prev}
+    }
+    if (!best || hit.score > best.score) best = hit;
+  }
+  finish();
+  if (rows.length < 4) throw Error('No sustained pulse. Keep the manual grid or import detector JSON.');
+  return rows;
+}
+
+async function scanTempo(channel, rate, engine, report) {
+  const hits = [], periods = [];
+  let elapsed = performance.now();
+  for (let start = 0; start + 8 * rate <= channel.length; start += 4 * rate) {
+    const window = channel.subarray(start, start + 8 * rate);
+    const p = engine.pulse(window, rate);
+    if (p && p.strength >= .20) periods.push(p.period);
+    collectAttacks(hits, p, start/rate, start ? start/rate + 2 : 0, start/rate + 6);
+    if (performance.now() - elapsed > 20) {
+      report(start/channel.length);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      elapsed = performance.now();
+    }
+  }
+  // The final, possibly unaligned window contributes only the uncovered tail.
+  const seconds = channel.length / rate;
+  const offset = Math.max(0, channel.length - rate * 8);
+  const covered = seconds < 8 ? 0 : Math.floor((seconds - 8) / 4) * 4 + 6;
+  const tail = engine.pulse(channel.subarray(offset), rate);
+  collectAttacks(hits, tail, offset / rate, covered, seconds);
+  const rows = trackAttacks(hits);
+  const tempos = engine.tempos(rows.map(row => row[0]));
+  return {rows, tempos, recommendation: engine.mode(periods), strong: periods.length};
+}
+
+if (typeof module !== 'undefined') module.exports = {tempoEngine, scanTempo};
+
 const $=id=>document.getElementById(id), mode=$('mode'), clamp=(x,a,b)=>Math.min(b,Math.max(x,a));
 const MAX_TIME=12*3600, MAX_BEATS=300000, MiB=1024*1024;
 let media=null,mediaNode=null,waiting=false,overview=[],pending=null;
@@ -186,7 +307,7 @@ function load(a,name,speed,offset,kind){
  }
  position=0;track=a;total=a.duration;fileName=kind==='Synthesized demo'?'':name;sets={};phase=offset;base=bpm=speed;shift=0;taps=[];
  $('badge').textContent=kind;$('title').textContent=name;$('status').textContent='';$('progress').textContent='';
- mode.value='local';mode.options[1].disabled=mode.options[2].disabled=true;makePeaks();rebuild()
+ mode.value='local';mode.options[1].disabled=mode.options[2].disabled=true;resetAnalysis();makePeaks();rebuild()
 }
 function makePeaks(){
  peaks=[];overview=[];if(!track||media)return;
@@ -210,7 +331,9 @@ function rebuild(){
  for(let button of $('repeat').querySelectorAll('button'))button.disabled=active.length<+button.dataset.beats;
  $('offset').textContent=Math.round(shift*1000)+' ms';$('duration').textContent=format(total);
  $('save').disabled=active.length<2;
- $('summary').textContent=local?(anchor===null?'Adjustable 4/4 grid. Tap at least three times to set the tempo.':'Beat 1 anchored at '+format(anchor)+' before nudging. Reset restores the original grid.'):(mode.value==='beats'?'Original beat timing':'Constant grid from microsecond positions')+' · average tempo shown. Switch to Local grid for manual tempo.';
+ const sourceName={beats:'Imported beats',grid:'Fitted grid from microsecond positions',adaptive:'Adaptive grid from local attacks'};
+ $('summary').textContent=local?(anchor===null?'Adjustable 4/4 grid. Tap at least three times to set the tempo.':'Beat 1 anchored at '+format(anchor)+' before nudging. Reset restores the original grid.'):sourceName[mode.value]+' · average tempo shown. Switch to Local grid for manual tempo.';
+ $('trend').hidden=$('bpmNow').hidden=!selectedCurve();
  reschedule();draw()
 }
 // Web Audio loops on the sample clock. Keep an unwrapped time for scheduling
@@ -344,7 +467,8 @@ function paint(id,a,b,pos,small){
 function draw(){
  const t=now(),span=Math.min(total,+$('zoom').value);
  first=clamp(t-span*.28,0,total-span);last=first+span;
- $('clock').textContent=format(t);paint('wave',first,last,t,false);paint('overview',0,total,t,true)
+ $('clock').textContent=format(t);paint('wave',first,last,t,false);paint('overview',0,total,t,true);
+ if(selectedCurve())paintTempo(t)
 }
 function animate(){if(running)draw();requestAnimationFrame(animate)}
 function speed(n){if(Number.isFinite(n)&&n>=20&&n<=400)bpm=Math.round(n*100)/100;rebuild()}
@@ -491,7 +615,11 @@ for(let id of ['audio','json']){
  const len=Number.isFinite(data.duration)&&data.duration>detected.at(-1)[0]&&data.duration<=MAX_TIME?data.duration:Math.min(MAX_TIME,detected.at(-1)[0]+.5);
  if(!track||!fileName){track=null;peaks=[];total=len;phase=0;base=bpm=120;$('title').textContent=file.name;$('click').checked=true}
  $('badge').textContent=track?'Local audio + imported markers':'Imported markers · click only';
- position=0;shift=0;sets={beats:detected,grid};mode.options[1].disabled=false;mode.options[2].disabled=!valid(grid);mode.value='beats';
+ position=0;shift=0;sets={beats:detected,grid};resetAnalysis();mode.options[1].disabled=false;mode.options[2].disabled=!valid(grid);mode.value='beats';
+ if(!mode.options[2].disabled&&data.grid.beats.every(row=>Number.isInteger(row.bpm)&&row.bpm>0&&row.bpm<=65535)){
+  fittedResult={rows:grid,tempos:data.grid.beats.map(row=>row.bpm)};
+  setExtent(fittedResult);
+ }
  $('status').textContent=file.name+' · '+(Math.abs(total-len)>.1?'Duration differs from audio. Only markers inside the track are shown.':valid(grid)?'Compare detected beats and fitted grid using Beat source.':'No fitted grid supplied.');
  rebuild()
  }
@@ -499,8 +627,113 @@ for(let id of ['audio','json']){
  }
 }
 $('save').onclick=()=>{
- const url=URL.createObjectURL(new Blob([JSON.stringify({model:'browser-'+mode.value,duration:total,count:active.length,first:active[0][0],last:active.at(-1)[0],beats_per_bar:4,beats:active})],{type:'application/json'}));
+ const data={model:'browser-'+mode.value,duration:total,count:active.length,first:active[0][0],last:active.at(-1)[0],beats_per_bar:4,beats:active};
+ const curve=selectedCurve();
+ if(curve){
+  const markers=curve.rows.flatMap(([t,bar],i)=>{
+   const us=Math.round((t+shift)*1e6);
+   return us>=0&&us/1e6<total?[{us,bar,bpm:curve.tempos[i]}]:[]
+  });
+  data.grid={count:markers.length,beats:markers};
+  if(mode.value==='adaptive')data.analysis={mode:'browser-adaptive',recommendation:curve.recommendation};
+ }
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
  const a=document.createElement('a');a.href=url;a.download='beatgrid.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)
+};
+let tempoResult=null, fittedResult=null, scanId=0;
+function selectedCurve(){
+ return mode.value==='adaptive'?tempoResult:mode.value==='grid'?fittedResult:null;
+}
+function setExtent(result){
+ result.low=Infinity;result.high=0;
+ for(const bpm100 of result.tempos){
+  result.low=Math.min(result.low,bpm100/100);
+  result.high=Math.max(result.high,bpm100/100);
+ }
+}
+function resetAnalysis(){
+ scanId++;
+ tempoResult=fittedResult=null;
+ mode.options[3].disabled=true;
+ const supported=typeof WebAssembly!=='undefined' && track && !media && total>=8 && track.sampleRate<=192000;
+ $('scan').disabled=!supported;
+ $('advice').textContent=supported?
+   'Check for tempo changes across the track and build a second grid.':
+   'Requires WebAssembly and decoded audio from 8 seconds to 15 minutes, up to 80 MiB. For streamed sets, import detector JSON.';
+}
+async function analyse(){
+ if($('scan').disabled)return;
+ const id=++scanId;
+ pause();
+ $('scan').disabled=true;
+ $('advice').textContent='Loading the local tempo module…';
+ try{
+  const payload=Uint8Array.from(atob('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'), c=>c.charCodeAt(0));
+  const {instance}=await WebAssembly.instantiate(payload);
+  if(id!==scanId)return;
+  const report=fraction=>{
+   if(id!==scanId)throw Error('Track changed');
+   $('advice').textContent='Listening for attacks · '+Math.round(fraction*100)+'%';
+  };
+  const result=await scanTempo(track.getChannelData(0), track.sampleRate, tempoEngine(instance.exports), report);
+  if(id!==scanId)return;
+  tempoResult=result;
+  setExtent(result);
+  sets.adaptive=result.rows;
+  mode.options[3].disabled=false;mode.value='adaptive';shift=0;
+  const resultLabel=result.strong<2?'Too few confident windows to classify tempo':
+    result.recommendation==='dynamic'?'Tempo changes detected':'Mostly steady pulse';
+  $('advice').textContent=resultLabel+' · '+result.low.toFixed(1)+'–'+result.high.toFixed(1)+
+    ' BPM. Choose Beat source to compare grids.';
+  rebuild();
+ }catch(error){
+  if(id===scanId)$('advice').textContent='Analysis unavailable. '+error.message;
+ }finally{
+  if(id===scanId)$('scan').disabled=false;
+ }
+}
+function paintTempo(time){
+ const {rows,tempos,low,high}=selectedCurve();
+ const el=$('trend'),w=el.clientWidth,h=el.clientHeight,c=el.getContext('2d');
+ const scale=Math.min(devicePixelRatio||1,2);
+ if(el.width!==Math.round(w*scale)||el.height!==Math.round(h*scale)){
+  el.width=Math.round(w*scale);el.height=Math.round(h*scale)
+ }
+ c.setTransform(scale,0,0,scale,0,0);
+ c.clearRect(0,0,w,h);
+ const x=t=>w*t/total,range=Math.max(5,high-low);
+ c.strokeStyle='#bda6ff';c.lineWidth=2;c.beginPath();
+ let first=0,end=rows.length;
+ while(first<end){
+  const k=(first+end)>>1;
+  if(rows[k][0]+shift<=time)first=k+1;else end=k;
+ }
+ const index=Math.max(0,first-1);
+ const step=Math.max(1,Math.floor(rows.length/(w*2)));
+ for(let i=0;i<rows.length;i+=step){
+  const t=rows[i][0]+shift;
+  const y=h/2-(tempos[i]/100-(high+low)/2)/range*(h-20);
+  if(i===0||rows[i][0]-rows[i-step][0]>1.1*step)c.moveTo(x(t),y);
+  else c.lineTo(x(t),y)
+ }
+ c.stroke();c.fillStyle='#d6fc75';c.fillRect(x(time),0,2,h);
+ const text=(tempos[index]/100).toFixed(1)+' BPM';
+ if($('bpmNow').textContent!==text)$('bpmNow').textContent=text;
+}
+$('trend').onclick=e=>seek(total*e.offsetX/$('trend').clientWidth);
+$('scan').onclick=analyse;
+$('tempoDemo').onclick=()=>{
+ generation++;pending?.();pause();
+ const rate=24000,a=new AudioBuffer({length:32*rate,sampleRate:rate,numberOfChannels:1}),d=a.getChannelData(0);
+ for(let i=0;i<58;i++){
+  const start=Math.round(rate*(i<32?.25+i*.5:16.25+(i-32)*.6));
+  for(let j=0;j<rate*.14;j++){
+   const t=j/rate;
+   d[start+j]=(i%4===0?.8:.5)*Math.sin(2*Math.PI*(62*t+2*(1-Math.exp(-45*t))))*Math.exp(-29*t)
+  }
+ }
+ load(a,'Tempo shift · 120 → 100 BPM',120,.25,'Synthesized demo');
+ analyse()
 };
 demo();animate();
 </script>

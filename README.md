@@ -282,6 +282,30 @@ and millisecond. A populated fractional table still requires microsecond
 agreement. The desktop companion handling draws on observations from recordbox.
 [Reference-file instructions](tests/reference/README.md) · [recordbox grid-edit findings](https://github.com/fantuz/recordbox/blob/60e934e8b8a605b1fa2dff818d6439e5e20cae7f/docs/LIBRARY-SYNC.md)
 
+### Compare saved grids with Prolink
+
+The Linux job also compiles the [Prolink 0.7.1 encoder](https://github.com/fantuz/prolink/blob/bd2dd5c4865ea0647937a37e6eb78af18c6e7a93/crates/prolink-proto/src/analysis.rs#L113-L155)
+with `rustc`. To run this comparison locally, use a trusted Prolink checkout
+at `bd2dd5c4865ea0647937a37e6eb78af18c6e7a93` and run
+`python tests/verify_prolink.py ../prolink`. No device or audio is required.
+
+| Context | Timing for the same beat |
+| --- | --- |
+| DAT record | Unsigned whole milliseconds, bar position and centi-BPM |
+| Reconstruction | Signed header edit applied once, plus validated EXT fractions when present |
+| Prolink 0x4602 binary argument | Raw whole milliseconds in little-endian records. The encoder receives only the DAT payload. |
+
+The check covers all 368 P016 and 257 P053 entries. It compares the full
+list, including bar resets and local tempo, and checks the 20-byte prefix
+and 16-byte records. The fifth prefix word can vary between replies.
+For example, 100 ms with an edit of −166 ms and a fraction of 999 µs
+plays at −65,001 µs in the Python reference. The encoder still receives
+100 ms. A cleared mirror drops the fraction, giving −66,000 µs.
+
+This tests the current software transform. Confirming how a deck handles
+an edited grid needs a matching DAT/EXT pair and a captured reply. Treat CDJ
+playhead positions as separate observations from the saved beat grid.
+
 ## Licensing
 
 The source code in this repository is MIT-licensed (see `LICENSE`).

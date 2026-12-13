@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beatgrid Studio · fantuz</title>
+<meta name="description" content="Inspect and hear beat markers over a waveform. Try a drum loop, load local audio, or compare detect.py beat and constant-grid exports.">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--fg:#f4f1f8;--mut:#b5b1c2;--bg:#111117;--pane:#1b1a23;--line:#363440;--vio:#bda6ff;--lime:#d6fc75;font:16px 'Segoe UI',Arial,sans-serif}
+body{margin:0;background:var(--bg);color:var(--fg)}
+main,nav,footer{width:min(1180px,92%);margin:auto}
+nav,footer,.row,.head,.source,.strip{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+nav,footer{font-size:14px;color:var(--mut);padding:22px 0}
+nav{border-bottom:1px solid var(--line)}
+footer{border-top:1px solid var(--line);margin-top:32px}
+a{color:inherit;text-decoration:none}a:hover{color:var(--lime)}
+nav a:first-child{font-weight:650;color:var(--fg)}
+.head{margin:36px 0 28px}
+h1{font-size:clamp(34px,5vw,60px);line-height:1;margin:0;letter-spacing:-.06em;font-weight:620}
+h1 span{color:var(--vio)}
+p{margin:10px 0 0;color:var(--mut);line-height:1.55}
+button,select,input{font:inherit;accent-color:var(--lime)}
+button,select{cursor:pointer;border:1px solid #474553;border-radius:8px;background:#272631;color:var(--fg);padding:0 15px;font-size:14px;font-weight:550;min-height:42px}
+button:hover,select:hover{border-color:var(--vio);background:#322f40}
+button:disabled{opacity:.42;cursor:default}
+:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+button.primary{background:var(--vio);border-color:transparent;color:#171227}
+button.play{background:var(--lime);border:none;color:#191923;min-width:100px}
+.primary:hover,.play:hover{filter:brightness(1.09)}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.mono,.label,output,time{font-family:Consolas,'Courier New',monospace;font-variant-numeric:tabular-nums}
+.label{color:var(--mut);text-transform:uppercase;font-size:12px;letter-spacing:.11em}
+.deck,.panel{background:var(--pane);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.source{padding:20px 24px}
+.source strong{display:block;font-size:19px;font-weight:550;overflow-wrap:anywhere;margin-top:4px}
+.source>div{max-width:100%}
+#badge{color:var(--lime)}
+#clock{color:var(--fg);font-size:22px;letter-spacing:-.04em}
+#duration{color:var(--mut)}
+.view{background:#121219;border-block:1px solid var(--line);position:relative}
+canvas{width:100%;height:clamp(200px,29vh,335px);display:block;cursor:crosshair;touch-action:pan-y}
+#overview{height:60px;border-top:1px solid var(--line);cursor:pointer}
+.strip{padding:16px 24px}
+.strip label{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+input[type=checkbox]{width:17px;height:17px}
+input[type=range]{max-width:100px}
+.panels{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin:16px 0}
+.panel{padding:22px}
+.panel .row+.row{margin-top:15px}
+.value{font:24px Consolas,monospace;color:var(--vio)}
+.numb{background:var(--bg);color:var(--fg);font:18px Consolas,monospace;padding:9px 2px 9px 9px;border:1px solid #484553;border-radius:8px;width:104px}
+#offset{min-width:79px;text-align:center}
+#summary,#status,.note{font-size:14px;line-height:1.5;color:var(--mut)}
+#status{color:var(--lime);overflow-wrap:anywhere}
+#summary{overflow-wrap:anywhere;margin-top:13px}
+details{margin-top:18px;padding:16px 0;color:var(--mut);line-height:1.6}
+summary{cursor:pointer;color:var(--fg);font-weight:550}
+details a{text-decoration:underline}
+code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--vio);overflow-wrap:anywhere;font-size:14px}
+@media(max-width:840px){.panels{grid-template-columns:1fr}.head{margin-top:24px}.strip,.panel,.source{padding:15px}.controls{gap:6px}button,select{padding:0 11px}.strip{gap:16px}}
+@media(max-width:480px){.head p{font-size:14px}.strip{padding:12px}.strip .controls{width:100%;justify-content:space-between}.source strong{font-size:16px}.source{gap:9px}.panel .row{gap:8px}.panel button{padding:0 10px}.label{font-size:11px}#clock{font-size:18px}input[type=range]{width:78px}}
+</style>
+</head>
+<body>
+<nav><a href="../">← fantuz &nbsp; / &nbsp; Browser Studio</a><a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction">GitHub ↗</a></nav>
+<main>
+<div class="head">
+<div><h1>Beatgrid <span>Studio</span></h1><p>Line up the beats, hear the click and inspect the downbeats.</p></div>
+<div class="controls"><button id="demo">Demo</button><button id="audioBtn" class="primary">＋ Audio</button><button id="jsonBtn">Import JSON</button></div>
+</div>
+<input id="audio" type="file" hidden accept="audio/*"><input id="json" type="file" hidden accept=".json,application/json">
+<section class="deck" aria-label="Player">
+<div class="source"><div><div class="label" id="badge"></div><strong id="title"></strong></div>
+<div class="mono"><time id="clock">00:00.000</time> / <time id="duration"></time></div></div>
+<div class="view">
+<canvas id="wave" aria-label="Zoomed waveform, numbered beats and highlighted downbeats. Click to seek."></canvas>
+<canvas id="overview" aria-label="Full track waveform. Click to seek."></canvas>
+</div>
+<div class="strip">
+<div class="controls"><button id="rew" aria-label="Return to start" title="Return to start">|◀</button><button class="play" id="play">▶ Play</button>
+<label><input id="click" type="checkbox" checked>Click</label><label><input id="loop" type="checkbox">Loop</label></div>
+<div class="controls"><label>Level <input type="range" id="level" min="0" max="1" step=".01" value=".62"></label>
+<select id="zoom" aria-label="View width"><option value="2">2 sec</option><option value="4">4 sec</option><option value="8" selected>8 sec</option><option value="16">16 sec</option><option value="32">32 sec</option></select></div>
+</div>
+</section>
+<div class="panels">
+<section class="panel" aria-label="Grid controls">
+<div class="row"><label class="label" for="mode">Beat source</label><select id="mode"><option value="local">Local grid</option><option value="beats" disabled>Detected beats</option><option value="grid" disabled>Fitted grid</option></select></div>
+<div class="row"><label for="tempo" class="label">Tempo · BPM</label><div class="controls"><button id="half" aria-label="Halve tempo">½</button><input class="numb" type="number" min="20" max="400" step="0.01" id="tempo"><button id="double" aria-label="Double tempo">×2</button><button id="tap">Tap</button></div></div>
+<div class="row"><span class="label">Nudge</span><div class="controls"><button id="back" aria-label="Shift earlier by 5 milliseconds">−5</button><output id="offset">0 ms</output><button id="forward" aria-label="Shift later by 5 milliseconds">+5</button><button id="reset">Reset</button></div></div>
+</section>
+<section class="panel" aria-label="Beat information">
+<div class="row"><div><div class="label">Beats</div><output class="value" id="count"></output></div><div><div class="label">Downbeats</div><output class="value" id="down"></output></div><button id="save">Export JSON ↓</button></div>
+<div id="summary"></div><p class="note">Green lines mark beat one. Click either waveform to seek. Space plays or pauses. Use ← and → to step between beats.</p>
+</section>
+</div>
+<div id="status" role="status"></div>
+<details><summary>How to compare a reconstructed rekordbox grid</summary>
+<p>Open your audio first, then import JSON from the <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction#usage">Python detector</a>. Choose Detected beats for the original timing or Fitted grid for the constant-tempo reconstruction. Without matching audio you can still audition the markers with the click.</p>
+<code>python detect.py track.mp3 --model model8 --grid --json beats.json</code>
+<p>The browser’s local grid uses a simple pulse estimate for steady 4/4 music. It can miss the downbeat, follow half time or drift. Adjust the tempo and nudge the grid by ear. The neural detector runs separately in Python. This site contains no model weights.</p>
+<p>Export saves the displayed beat times in seconds and their positions within the bar. It does not modify audio or rekordbox databases. Files are processed in this tab. Use browser-decodable audio up to 80 MB and 15 minutes.</p>
+</details>
+</main>
+<footer><span>Beatgrid Reconstruction · Independent browser edition</span><a href="../">More tools ↗</a></footer>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), mode=$('mode'), clamp=(x,a,b)=>Math.min(b,Math.max(x,a));
+let ctx,master,track=null,position=0,start=0,running=false,node,timer,next=0,ticks=[],active=[],total=16,bpm=120,phase=0,shift=0,base=120,sets={},first=0,last=8,peaks=[],taps=[],fileName='',generation=0;
+function context(){
+ if(!ctx){ctx=new AudioContext();master=ctx.createGain();master.gain.value=+$('level').value;master.connect(ctx.destination)}
+ return ctx
+}
+function demo(){
+ generation++;pause();
+ const rate=24000,a=new AudioBuffer({length:16*rate,sampleRate:rate,numberOfChannels:1}),d=a.getChannelData(0);
+ let seed=19;
+ for(let i=0;i<d.length;i++){
+  let t=i/rate, b=Math.floor(t*2),u=t%0.5,h=t%0.25,s=t%2;
+  seed=(seed*16807)%2147483647;let noise=seed/1073741824-1;
+  const kick=.7*Math.exp(-u*13)*Math.sin(6.283*(53*u+2.45*(1-Math.exp(-42*u))));
+  const hat=(h===u?.11:.23)*noise*Math.exp(-h*64);
+  const snare=b%2?.35*noise*Math.exp(-u*21):0;
+  const bass=.21*Math.sin(6.283*[55,65.406,49,73.416][Math.floor(t/2)%4]*s)*Math.exp(-h*9)*(h===u?.2:1);
+  d[i]=kick+hat+snare+bass+.16*noise*Math.exp(-s*8)
+ }
+ load(a,'Signal Path · 8-bar drum loop',120,0,'Synthesized demo')
+}
+function estimate(a){
+ const data=a.getChannelData(0),step=Math.floor(a.sampleRate/200),fps=a.sampleRate/step,n=Math.floor(Math.min(data.length,90*a.sampleRate)/step);
+ if(n<600)return [120,0,false];
+ const e=new Float32Array(n);let last=0,peak=0;
+ for(let i=0;i<n;i++){let power=0;for(let k=i*step;k<(i+1)*step;k+=3)power+=data[k]*data[k];
+ const v=Math.sqrt(power); e[i]=Math.max(0,v-last);last=v;peak=Math.max(peak,e[i])}
+ if(peak<.0001)return [120,0,false];
+ function corr(lag){let sum=0;for(let i=lag;i<n;i++)sum+=e[i]*e[i-lag];return sum/(n-lag)}
+ let best=0,p=100;
+ for(let i=Math.round(fps*60/175);i<=Math.ceil(fps*60/80);i++){
+ const v=corr(i)+.5*corr(i*2)+.2*corr(i*3);
+ if(v>best){best=v;p=i}}
+ if(!best)return [120,0,false];
+ let beat=p,top=0,off=0;
+ for(let q=p-1;q<=p+1;q+=.05){
+ let bins=new Float32Array(Math.round(q));
+ for(let i=0;i<n;i++)bins[Math.floor(i%q)%bins.length]+=e[i];
+ for(let j=0;j<bins.length;j++){let v=bins[j]+.6*(bins[(j+1)%bins.length]+bins[(j+bins.length-1)%bins.length]);if(v>top){top=v;beat=q;off=j}}
+ }
+ return [Math.round(fps*6000/beat)/100,off/fps,true]
+}
+function load(a,name,speed,offset,kind){
+ pause();position=0;track=a;total=a.duration;fileName=kind==='Synthesized demo'?'':name;sets={};phase=offset;base=bpm=speed;shift=0;taps=[];
+ $('badge').textContent=kind;$('title').textContent=name;$('status').textContent='';
+ mode.value='local';mode.options[1].disabled=mode.options[2].disabled=true;makePeaks();rebuild()
+}
+function makePeaks(){
+ peaks=[];if(!track)return;
+ const samples=track.getChannelData(0),step=Math.max(1,Math.floor(samples.length/16000));
+ for(let i=0;i<samples.length;i+=step){let v=0;for(let j=i;j<Math.min(i+step,samples.length);j+=2)v=Math.max(v,Math.abs(samples[j]));peaks.push(Math.min(1,v))}
+}
+function rebuild(){
+ let list=[],local=mode.value==='local';
+ if(local){for(let i=0;i*60/bpm+phase<total+Math.abs(shift);i++)list.push([phase+i*60/bpm,i%4+1])}
+ else{list=sets[mode.value];bpm=Math.round((list.length-1)*6000/(list.at(-1)[0]-list[0][0]))/100}
+ active=list.map(([t,b])=>[Math.round((t+shift)*1e6)/1e6,b]).filter(([t])=>t>=0&&t<total);
+ $('count').textContent=active.length;$('down').textContent=active.filter(x=>x[1]===1).length;
+ $('tempo').value=bpm;for(let id of ['tempo','tap','half','double'])$(id).disabled=!local;
+ $('offset').textContent=Math.round(shift*1000)+' ms';$('duration').textContent=format(total);
+ $('save').disabled=active.length<2;
+ $('summary').textContent=local?'Adjustable 4/4 grid. Tap at least three times to set the tempo.':(mode.value==='beats'?'Original beat timing':'Constant grid from microsecond positions')+' · average tempo shown. Switch to Local grid for manual tempo.';
+ reschedule();draw()
+}
+function now(){return running?Math.min(total,ctx.currentTime-start):position}
+function pause(){if(!running)return;position=now();running=false;clearInterval(timer);if(node)node.stop();node=null;clearTicks();$('play').textContent='▶ Play';draw()}
+function play(){
+ context();ctx.resume();if(running)return;
+ if(position>=total)position=0;
+ running=true;start=ctx.currentTime-position;
+ if(track){node=ctx.createBufferSource();node.buffer=track;node.connect(master);node.start(0,position)}
+ $('play').textContent='Ⅱ Pause';reschedule();timer=setInterval(schedule,25)
+}
+function seek(x){let on=running;pause();position=clamp(x,0,total);if(on&&position<total)play();draw()}
+function clearTicks(){for(let tick of ticks)tick.stop();ticks=[]}
+function reschedule(){
+ if(!running)return;clearTicks();let t=now()-.01;next=active.findIndex(x=>x[0]>=t);if(next===-1)next=active.length;schedule()
+}
+function schedule(){
+ if(!running)return;
+ let t=now();if(t>=total){pause();if($('loop').checked)play();return}
+ while(next<active.length&&active[next][0]<t+.13){
+ const [sec,b]=active[next++];
+ if(!$('click').checked||sec<t-.03)continue;
+ let osc=ctx.createOscillator(),amp=ctx.createGain(),when=Math.max(ctx.currentTime,start+sec);
+ osc.frequency.value=b===1?1550:930;amp.gain.setValueAtTime(.44,when);amp.gain.exponentialRampToValueAtTime(.0001,when+.065);
+ osc.connect(amp);amp.connect(master);osc.start(when);osc.stop(when+.07);ticks.push(osc);osc.onended=()=>{ticks=ticks.filter(x=>x!==osc)}
+ }
+}
+function format(s){let v=Math.round(1000*s);return String(Math.floor(v/60000)).padStart(2,'0')+':'+String(Math.floor(v/1000)%60).padStart(2,'0')+'.'+String(v%1000).padStart(3,'0')}
+function paint(id,a,b,pos,small){
+ const el=$(id),w=el.clientWidth,h=el.clientHeight,scale=Math.min(2,devicePixelRatio||1);
+ if(!w)return;
+ if(el.width!==Math.round(w*scale)||el.height!==Math.round(h*scale)){el.width=Math.round(w*scale);el.height=Math.round(h*scale)}
+ const c=el.getContext('2d'),x=t=>(t-a)*w/(b-a);c.setTransform(scale,0,0,scale,0,0);c.clearRect(0,0,w,h);
+ if(!small){c.fillStyle='#23222d';for(let i=1;i<=7;i++)c.fillRect(0,h*i/8,w,1);
+ c.font='12px Consolas,monospace';c.textAlign='left';
+ let space=-60;
+ for(let i=Math.ceil(a);i<b;i++){if(x(i)<space+56)continue;space=x(i);c.fillStyle='#9996ac';c.fillText(format(i).slice(0,5),x(i)+4,h-9)}}
+ if(peaks.length){
+ const size=peaks.length/total;
+ for(let i=0;i<w;i++){
+ let k=(a+(b-a)*i/w)*size,acc=0;
+ for(let j=Math.floor(k);j<Math.min(peaks.length,k+size*(b-a)/w);j++)acc=Math.max(acc,peaks[j]);
+ let height=Math.max(1,Math.pow(acc,.7)*h*.76);
+ c.fillStyle=small?'#89819f':i<x(pos)?'#9678ec':'#c8b7ff';c.fillRect(i,h/2-height/2,1,height)
+ }}
+ if(small){c.fillStyle='#d9caff2b';c.fillRect(x(first),0,x(last)-x(first),h);c.strokeStyle='#bda6ff';c.strokeRect(x(first)+.5,.5,Math.max(1,x(last)-x(first)-1),h-1)}
+ else{
+ let prev=-50;
+ for(const [t,beat] of active){
+ if(t<a)continue;if(t>=b)break;
+ let left=Math.floor(x(t)),down=beat===1;
+ c.fillStyle=down?'#d6fc75':'#ffffff47';c.fillRect(left,0,down?2:1,h-26);
+ if(left-prev>=20||down){c.fillStyle=down?'#d6fc75':'#c5c1d3';c.fillText(beat,left+4,17);prev=left}
+ }
+ }
+ c.fillStyle='#ff825e';let p=Math.min(w-2,Math.floor(x(pos)));c.fillRect(p,0,2,h);
+ if(!small){c.beginPath();c.moveTo(p-6,0);c.lineTo(p+1,10);c.lineTo(p+8,0);c.fill()}
+}
+function draw(){
+ const t=now(),span=Math.min(total,+$('zoom').value);
+ first=clamp(t-span*.28,0,total-span);last=first+span;
+ $('clock').textContent=format(t);paint('wave',first,last,t,false);paint('overview',0,total,t,true)
+}
+function animate(){if(running)draw();requestAnimationFrame(animate)}
+function speed(n){if(Number.isFinite(n)&&n>=20&&n<=400)bpm=Math.round(n*100)/100;rebuild()}
+$('play').onclick=()=>running?pause():play();$('rew').onclick=()=>seek(0);$('demo').onclick=demo;
+$('click').onchange=reschedule;$('level').oninput=()=>{if(ctx)master.gain.value=+$('level').value};
+$('zoom').onchange=draw;window.onresize=draw;
+for(let id of ['wave','overview'])$(id).onclick=e=>{let f=e.offsetX/$(id).clientWidth;seek(id==='wave'?first+(last-first)*f:total*f)};
+$('tempo').onchange=e=>speed(+e.target.value);$('double').onclick=()=>speed(bpm*2);$('half').onclick=()=>speed(bpm/2);
+$('tap').onclick=()=>{let t=performance.now();if(t-taps.at(-1)>3000)taps=[];taps.push(t);taps=taps.slice(-8);if(taps.length>=3)speed(60000*(taps.length-1)/(t-taps[0]))};
+$('back').onclick=()=>{shift-=.005;rebuild()};$('forward').onclick=()=>{shift+=.005;rebuild()};
+$('reset').onclick=()=>{bpm=base;shift=0;taps=[];rebuild()};mode.onchange=$('reset').onclick;
+document.addEventListener('keydown',e=>{
+ if(e.target.closest('input,select,summary,a')||(e.code==='Space'&&e.target.closest('button')))return;
+ if(e.code==='Space'){e.preventDefault();$('play').click()}
+ if(e.key==='ArrowRight'){e.preventDefault();seek(active.find(x=>x[0]>now()+.01)?.[0]??total)}
+ if(e.key==='ArrowLeft'){e.preventDefault();seek(active.findLast(x=>x[0]<now()-.01)?.[0]??0)}
+});
+for(let id of ['audio','json']){
+ $(id+'Btn').onclick=()=>$(id).click();
+ $(id).onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;e.target.value='';const token=++generation;pause();
+ try{
+ if(id==='audio'){
+ if(file.size>80*1024*1024)throw Error('Please select audio under 80 MB.');
+ $('status').textContent='Decoding audio and estimating tempo…';
+ const a=await context().decodeAudioData(await file.arrayBuffer());if(token!==generation)return;
+ if(a.duration>900||a.duration<.1)throw Error('Choose a track between 0.1 seconds and 15 minutes.');
+ const [speed,phase,ok]=estimate(a);load(a,file.name,speed,phase,ok?'Local estimate · 4/4':'Manual grid · default tempo');
+ $('status').textContent=ok?'Estimated from the first '+Math.ceil(Math.min(90,total))+' seconds. Verify the grid by ear or import detector JSON.':'No clear pulse. Use Tap or import detector JSON.';
+ }else{
+ if(file.size>5*1024*1024)throw Error('Select a JSON file smaller than 5 MB.');
+ const data=JSON.parse(await file.text());if(token!==generation)return;
+ const valid=list=>Array.isArray(list)&&list.length>=2&&list.length<=25000&&list.every((pair,i)=>Array.isArray(pair)&&Number.isFinite(pair[0])&&pair[0]>=0&&pair[0]<=7200&&(!i||pair[0]>list[i-1][0])&&Number.isInteger(pair[1])&&pair[1]>=1&&pair[1]<=4);
+ const detected=data.beats,grid=Array.isArray(data.grid?.beats)?data.grid.beats.map(x=>[x.us/1e6,x.bar]):null;
+ if(!valid(detected))throw Error('Expected at least two ordered [seconds, beat] pairs from detect.py.');
+ const len=Number.isFinite(data.duration)&&data.duration>detected.at(-1)[0]&&data.duration<=7200?data.duration:detected.at(-1)[0]+.5;
+ if(!track||!fileName){track=null;peaks=[];total=len;phase=0;base=bpm=120;$('title').textContent=file.name;$('click').checked=true}
+ $('badge').textContent=track?'Local audio + imported markers':'Imported markers · click only';
+ position=0;shift=0;sets={beats:detected,grid};mode.options[1].disabled=false;mode.options[2].disabled=!valid(grid);mode.value='beats';
+ $('status').textContent=file.name+' · '+(Math.abs(total-len)>.1?'Duration differs from audio. Only markers inside the track are shown.':valid(grid)?'Compare detected beats and fitted grid using Beat source.':'No fitted grid supplied.');
+ rebuild()
+ }
+ }catch(err){if(token===generation)$('status').textContent='Could not load file. '+err.message}
+ }
+}
+$('save').onclick=()=>{
+ const url=URL.createObjectURL(new Blob([JSON.stringify({model:'browser-'+mode.value,duration:total,count:active.length,first:active[0][0],last:active.at(-1)[0],beats_per_bar:4,beats:active})],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='beatgrid.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)
+};
+demo();animate();
+</script>
+</body>
+</html>

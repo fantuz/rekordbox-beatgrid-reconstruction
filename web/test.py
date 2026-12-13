@@ -35,18 +35,28 @@ def main():
                       np.cumsum(np.linspace(.48, .68, 24))):
             cases["intervals"].append(dict(times=list(times), labels=adaptive.local_tempos(times).tolist()))
         for rate in (24000, 44100, 48000):
-            for variable in (False, True):
+            for name in ("steady", "step", "rest"):
                 times = np.arange(.25, 32, .5)
-                if variable:
+                if name == "step":
                     times = np.r_[times, 32.25 + .6 * np.arange(53)]
-                pcm = pulses(rate, times, 64 if variable else 32)
-                path = root / f"{rate}-{variable}.f32"
+                pcm = pulses(rate, times, 64 if name == "step" else 32)
+                # Remove three attacks after synthesis so the next accent
+                # and its bar label still follow the original four-beat cycle.
+                targets = []
+                for i, t in enumerate(times):
+                    sample = round(t * rate)
+                    if name == "rest" and 16 <= i < 19:
+                        pcm[sample:sample + round(.16 * rate)] = 0
+                    else:
+                        targets.append([sample, i % 4 + 1])
+                path = root / f"{rate}-{name}.f32"
                 pcm.tofile(path)
                 cases["scans"].append(dict(
-                    file=str(path), rate=rate, beats=times.tolist(),
+                    file=str(path), name=name, rate=rate, targets=targets,
+                    cuts=[round(ms * rate / 1000) for ms in (43, 97, 137, 211, 313, 487)],
                     mode=adaptive.choose_mode(pcm, rate),
                     pulse=asdict(focus.legacy_pulse(pcm[:8 * rate], rate)),
-                    tempos=[[8, 120], [-8, 100 if variable else 120]],
+                    tempos=[[8, 120], [-8, 100 if name == "step" else 120]],
                 ))
         subprocess.run(["node", str(WEB / "test.cjs")], input=json.dumps(cases), text=True, check=True)
         if args.browser:

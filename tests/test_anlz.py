@@ -80,8 +80,8 @@ class ReferenceTests(unittest.TestCase):
             with self.subTest(case=i), self.assertRaises(ValueError):
                 self.ext.write_bytes(analysis_file(data))
                 read_grid(self.dat, self.ext)
-        self.dat.write_bytes(analysis_file(section(b"PPTH", struct.pack(">I", 2), b"\0A"), dat_grid()))
-        self.ext.write_bytes(analysis_file(section(b"PPTH", struct.pack(">I", 2), b"\0B"), mirror(0x02000002)))
+        self.dat.write_bytes(analysis_file(section(b"PPTH", struct.pack(">I", 4), b"\0A\0\0"), dat_grid()))
+        self.ext.write_bytes(analysis_file(section(b"PPTH", struct.pack(">I", 4), b"\0B\0\0"), mirror(0x02000002)))
         with self.assertRaisesRegex(ValueError, "different media"):
             read_grid(self.dat, self.ext)
 

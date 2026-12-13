@@ -104,12 +104,14 @@ def _fit_tempo(times: np.ndarray) -> tuple[float, float]:
 
 def constant_grid(beats: np.ndarray, duration: float,
                   bpm: float | None = None,
-                  phase: float | None = None) -> dict:
+                  phase: float | None = None, *, unit: int = GRID_UNIT) -> dict:
     """Fit the constant-BPM grid.
 
     Keep the fitted period for timing and report tempo in hundredths of a BPM.
     Vote on the phase of the four-beat bar using the detected beat numbers.
     """
+    if unit not in writer.GRID_UNITS:
+        raise ValueError("unsupported grid clock")
     beats = np.asarray(beats, dtype=float)
     if beats.ndim != 2 or beats.shape[1] != 2 or len(beats) < (2 if bpm is None else 1):
         raise ValueError("grid fitting needs (seconds, beat number) rows and a tempo or two detections")
@@ -134,7 +136,7 @@ def constant_grid(beats: np.ndarray, duration: float,
     phase = float(phase % period)
     # Include a preceding beat that rounds onto sample zero. Tiny fit errors
     # can otherwise move a track-length-dependent leading beat off the grid.
-    if (phase - period) * GRID_UNIT >= -0.5:
+    if (phase - period) * unit >= -0.5:
         phase -= period
     indices = np.rint((times + FOCUS_OFFSET - phase) / period).astype(np.int64)
     offsets = (numbers.astype(np.int64) - 1 - indices) % 4
@@ -147,9 +149,9 @@ def constant_grid(beats: np.ndarray, duration: float,
     # truncation, not rounding:
     #     us = floor(pos * 1_000_000 / unit)
     # PQTZ (ms) and PQT2 (fraction) are then just the decimal split of `us`.
-    pos = writer.lattice_positions(phase * GRID_UNIT, period * GRID_UNIT,
-                                   count, GRID_UNIT)
-    us = writer.encode_timestamps(pos, GRID_UNIT)
+    pos = writer.lattice_positions(phase * unit, period * unit,
+                                   count, unit)
+    us = writer.encode_timestamps(pos, unit)
     return {
         "bpm": bpm100 / 100,
         "count": int(len(us)),
@@ -172,6 +174,8 @@ def main() -> None:
     parser.add_argument("--json", type=Path)
     parser.add_argument("--grid", action="store_true",
                         help="also emit a constant-BPM grid")
+    parser.add_argument("--grid-unit", type=int, choices=writer.GRID_UNITS, default=GRID_UNIT,
+                        help="integer samples per second for grid output")
     args = parser.parse_args()
 
     signal = load_audio(args.audio)
@@ -189,7 +193,8 @@ def main() -> None:
         "beats": beats.tolist(),
     }
     if args.grid and len(beats) > 1:
-        result["grid"] = constant_grid(beats, duration)
+        result["grid"] = constant_grid(beats, duration, unit=args.grid_unit)
+        result["grid"]["unit"] = args.grid_unit
     summary = {k: v for k, v in result.items() if k not in ("beats", "grid")}
     if "grid" in result:
         summary["grid"] = {k: v for k, v in result["grid"].items() if k != "beats"}

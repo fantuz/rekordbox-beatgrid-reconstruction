@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parent
 REFERENCE = ROOT / "reference"
 sys.path.insert(0, str(ROOT.parent))
 
+import writer  # noqa: E402
 from anlz import read_grid  # noqa: E402
 
 # recorded lattice parameters (see REVERSE_ENGINEERING.md sections 25-26)
@@ -48,7 +49,7 @@ def reference_us(folder: Path) -> np.ndarray:
     grid = read_grid(folder / "ANLZ.DAT", folder / "ANLZ.EXT")
     if grid.resolution_us != 1 or not len(grid.time_us):
         raise ValueError(f"{folder}: the lattice check needs stored microsecond fractions")
-    return grid.time_us
+    return grid.raw_time_us
 
 
 def positions_for(us: np.ndarray, unit: int) -> np.ndarray:
@@ -75,10 +76,10 @@ def main() -> None:
 
         # 1. truncation encoding reproduces every timestamp
         pos = positions_for(us, unit)
-        got = pos * 1_000_000 // unit
+        got = writer.encode_timestamps(pos, unit)
         if not np.array_equal(got, us):
             failures.append(f"{name}: encoding mismatch {(got != us).sum()}/{len(us)}")
-        ms, frac = got // 1000, got % 1000
+        ms, frac = writer.split_microseconds(got)
         if not np.array_equal(ms * 1000 + frac, us):
             failures.append(f"{name}: ms/frac split does not round-trip")
 

@@ -1,4 +1,4 @@
-"""Generate PCM and kick times with Recordbox's own pinned test synthesizer."""
+"""Generate PCM, kick and hi-hat times with Recordbox's own pinned test synthesizer."""
 from pathlib import Path
 import subprocess
 
@@ -27,6 +27,8 @@ def native_signals(recordbox, work, indices):
     module = replace_once(module, "let start = (t * sr) as usize;", """
                 let start = (t * sr) as usize;
                 println!("{} {} {}", start, k % 4 + 1, (tempo(t) * 100.0).round() as i32);""")
+    hat = "let h = ((t + p / 2.0) * sr) as usize;"
+    module = replace_once(module, hat, hat + ' if h < n { println!("hat {h}"); }')
     driver = work / "signals.rs"
     driver.write_text(module + """
 fn main() {
@@ -50,9 +52,10 @@ fn main() {
     for i in indices:
         name, mode = PROGRAMS[i]
         attacks = subprocess.check_output([exe, str(i), path], text=True).splitlines()
-        positions = [tuple(map(int, line.split())) for line in attacks]
+        positions = [tuple(map(int, line.split())) for line in attacks if not line.startswith('hat ')]
+        hats = [(round(int(line.split()[1]) * 1e6 / rate),) for line in attacks if line.startswith('hat ')]
         audio = np.fromfile(path, dtype="<f4")
-        if not positions or not 0 <= positions[0][0] < positions[-1][0] < len(audio):
+        if not hats or not positions or not 0 <= positions[0][0] < positions[-1][0] < len(audio):
             raise ValueError("empty or invalid native program")
         ref = [(round(sample * 1e6 / rate), bar, bpm) for sample, bar, bpm in positions]
-        yield f"rb{i}-{name}", rate, audio, ref, mode
+        yield f"rb{i}-{name}", rate, audio, ref, mode, hats

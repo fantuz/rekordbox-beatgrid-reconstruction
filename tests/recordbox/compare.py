@@ -116,12 +116,12 @@ def short_signals():
         pcm = make_pcm(name, rate, seconds, times)
         ref = [(round(round(t * rate) * 1e6 / rate), i % 4 + 1, tempo)
                for i, (t, tempo) in enumerate(zip(times, tempos, strict=True))]
-        yield name, rate, pcm, ref, mode
+        yield name, rate, pcm, ref, mode, []
 
 
 def run(probe, work, repeat, test_guard, fixtures, timeout):
     cases = {}
-    for name, rate, pcm, ref, mode in fixtures:
+    for name, rate, pcm, ref, mode, hats in fixtures:
         path = work / "audio.f32"
         pcm.tofile(path)
         seconds = len(pcm) / rate
@@ -148,6 +148,12 @@ def run(probe, work, repeat, test_guard, fixtures, timeout):
             if value["beats"] is None:
                 continue
             value["score"] = score(ref, value["beats"])
+            if hats:
+                # The shortest kick-to-hat interval here is 172 ms. The
+                # 50 ms windows cannot credit a beat as both kick and hat.
+                value["score"]["hats"] = len(hats)
+                value["score"]["hats5"] = len(match(hats, value["beats"], 5000))
+                value["score"]["hats50"] = len(match(hats, value["beats"], 50000))
             print("first-4", name, engine, value["beats"][:4])
             print(name, engine, value["path"], value["median_ms"], value["score"], flush=True)
         # Keep both denominators, even if one implementation adds or drops beats.
@@ -162,7 +168,8 @@ def run(probe, work, repeat, test_guard, fixtures, timeout):
             direct[setting] = {"python": counterpart, "rb_to_py": score(rb, py), "py_to_rb": score(py, rb)}
             for direction in ("rb_to_py", "py_to_rb"):
                 print(name, setting, direction, direct[setting][direction], flush=True)
-        cases[name] = dict(rate=rate, duration=seconds, reference=ref, results=results, direct=direct)
+        cases[name] = dict(rate=rate, duration=seconds, reference=ref, results=results, direct=direct,
+                           hat_times_us=[t for (t,) in hats])
     return cases
 
 

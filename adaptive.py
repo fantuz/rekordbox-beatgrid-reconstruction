@@ -42,11 +42,13 @@ def choose_mode(audio, rate):
 
 def join(left, right):
     """Collapse duplicate seam observations and align independent bar labels."""
-    if len(left) < 2 or not len(right):
+    if not len(left) or not len(right):
         return right
+    if len(left) == 1:
+        return right[right[:, 0] - left[-1][0] > .12]
     step = left[-1][0] - left[-2][0]
     if not .25 <= step <= 1.1:
-        return right
+        return right[right[:, 0] - left[-1][0] > .12]
     right = right[right[:, 0] > left[-1][0] + .30 * step].copy()
     if len(right):
         gap = (right[0, 0] - left[-1][0]) / step

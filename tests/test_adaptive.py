@@ -65,6 +65,28 @@ class AdaptiveTests(unittest.TestCase):
         times = np.r_[np.arange(.25, 12, .5), np.arange(12.25, 23.8, .7)]
         self.assertEqual(adaptive.choose_mode(pulses(rate, times, 24), rate), "dynamic")
 
+    def test_two_native_windows_with_the_bundled_network(self):
+        # At 64 seconds the two model windows join at exactly 32 seconds.
+        # Exercise the model, the DBN and the join on a real tempo step.
+        rate = 44100
+        expected = np.r_[.25 + .5 * np.arange(64), 32.25 + .6 * np.arange(53)]
+        pcm = pulses(rate, expected, 64)
+        self.assertEqual(adaptive.choose_mode(pcm, rate), "dynamic")
+        _, grid, info = adaptive.dynamic(pcm, rate, detect.detect)
+        self.assertEqual(info["windows"], 2)
+        actual = np.asarray([b["us"] for b in grid["beats"]]) / 1e6
+        error = np.abs(expected[:, None] - actual).min(axis=1)
+        matched = int((error <= .005).sum())
+        print(f"Two-window 120 to 100 BPM program: {matched}/{len(expected)} "
+              f"attacks within 5 ms, {len(actual)} output beats")
+        self.assertGreaterEqual(matched, .95 * len(expected))
+        self.assertTrue((np.diff(actual) > .25).all())
+        self.assertLess(abs(len(actual) - len(expected)), 4)
+        self.assertLess(max(error[62:66]), .01)
+        tempos = np.array([b["bpm"] for b in grid["beats"]])
+        self.assertAlmostEqual(np.median(tempos[actual < 30]), 12000, delta=10)
+        self.assertAlmostEqual(np.median(tempos[actual > 34]), 10000, delta=10)
+
     def test_batched_fourier_preserves_last_partial_frame(self):
         x = np.random.default_rng(4).normal(size=441 * 133 + 3).astype(np.float32)
         got = features.stft_magnitude(x, 1024)

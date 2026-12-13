@@ -22,8 +22,8 @@ import numpy as np
 
 import adaptive
 import focus
-import timeline
 import hmm
+import timeline
 import writer
 from features import HOP, SAMPLE_RATE, load_filterbanks, features
 from network import activations
@@ -170,6 +170,12 @@ def analyze_file(path, model=None, chunk_seconds=60., seconds=0., mode="legacy",
                  grid_unit=None, include_grid=True, timebase="decoder"):
     if not np.isfinite(seconds) or seconds < 0:
         raise ValueError("seconds must be finite and nonnegative")
+    if not np.isfinite(chunk_seconds):
+        raise ValueError("chunk_seconds must be finite")
+    if model is not None and model not in ("model7", "model8"):
+        raise ValueError("unknown model")
+    if grid_unit is not None and grid_unit not in writer.GRID_UNITS:
+        raise ValueError("unsupported grid clock")
     if mode not in ("legacy", "normal", "auto", "dynamic"):
         raise ValueError("unknown mode")
     rate = SAMPLE_RATE if mode == "legacy" else writer.analysis_rate(focus.source_rate(path))

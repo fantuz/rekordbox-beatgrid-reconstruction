@@ -137,11 +137,11 @@ def main() -> None:
             continue
         if args.only and folder.name not in args.only:
             continue
-        missing = [
-            p.name
-            for p in (recording(folder), folder / "ANLZ.DAT")
-            if not p.exists()
-        ]
+        try:
+            audio_file = recording(folder)
+        except ValueError as err:
+            raise SystemExit(str(err)) from err
+        missing = [p.name for p in (audio_file, folder / "ANLZ.DAT") if not p.exists()]
         if missing:
             print(f"{folder.name}: missing {', '.join(missing)}; skipping")
             continue

@@ -58,8 +58,12 @@ def build(work, recordbox, models):
     model = (src / "model.rs").read_text().splitlines(keepends=True)
     (out / "model.rs").write_text("use serde::{Deserialize, Serialize};\n" + "".join(model[330:529]))
     lines = (src / "analysis.rs").read_text().splitlines(keepends=True)
+    # The Classic phase vote changes size as the estimator evolves. Stop at
+    # the end of the grid helpers instead of truncating a function by line.
+    shift = next(i for i, line in enumerate(lines) if line.startswith("pub fn shift_grid("))
+    end = lines.index("}\n", shift) + 1
     body = "".join(lines[8:29] + lines[30:39] + lines[72:75] + lines[172:203]
-                   + lines[242:292] + lines[350:823])
+                   + lines[242:292] + lines[350:end])
     body = replace_once(body, "fn analyze_grid(", "pub fn analyze_grid(")
     body = replace_once(body, "let using_port = ported.is_some();",
                         'let using_port = ported.is_some(); eprintln!("ported={using_port}");')

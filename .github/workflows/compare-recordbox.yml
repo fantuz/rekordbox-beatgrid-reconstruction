@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: fantuz/recordbox
-          ref: d262e82ee316e14d59469466fc316114729cb655
+          ref: b1d9f822c9a18630cdb131f4fb380f51e2247854 # fantuz/recordbox#224
           path: rb-reference
           persist-credentials: false
           sparse-checkout: |
@@ -42,9 +42,9 @@ jobs:
         with:
           python-version: '3.11'
       - run: 'python -m pip install --only-binary=:all: numpy==1.26.0'
-      - name: Measure the baseline and test a stop condition for the stalled search
+      - name: Require standard grid recovery at 44.1 and 48 kHz
         if: matrix.suite == 'short'
-        run: python tests/recordbox/compare.py rb-reference --repeat 3 --test-guard
+        run: python tests/recordbox/compare.py rb-reference --repeat 3 --expect-fractional-fallback
       - name: Score Recordbox drum programs on both engines
         if: matrix.suite != 'short'
         env:

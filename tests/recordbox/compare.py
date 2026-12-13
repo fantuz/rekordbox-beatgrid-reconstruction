@@ -120,7 +120,8 @@ def run(probe, work, repeat, test_guard):
                for i, (t, tempo) in enumerate(zip(times, tempos, strict=True))]
         results = {}
         suffix = "-dynamic" if mode == "dynamic" else ""
-        for setting in ("standard" + suffix, "refined" + suffix, "classic" + suffix, mode, "auto"):
+        settings = ("standard" + suffix, "refined" + suffix, "classic" + suffix, mode, "auto")
+        for setting in settings:
             try:
                 results["rb-" + setting] = measured(lambda: rust_grid(probe, path, rate, setting), repeat)
             except subprocess.TimeoutExpired as exc:
@@ -128,7 +129,7 @@ def run(probe, work, repeat, test_guard):
                 print(f"::warning::{name} {setting}: exceeded 15 seconds, route {route}")
                 results["rb-" + setting] = dict(status="timeout", path=route, beats=None)
                 if not (test_guard and setting == "normal" and name.startswith("fractional-")
-                        and any(line.startswith("rejected bpm=") and "more=true" in line for line in route)):
+                        and any(line.startswith("rejected bpm=-0.05 ") and "more=true" in line for line in route)):
                     continue
                 candidate = measured(lambda: rust_grid(probe, path, rate, setting, guard=True), repeat)
                 if not candidate["beats"] or "model_applied" not in candidate["path"] or route != candidate["path"][:len(route)]:
@@ -144,19 +145,17 @@ def run(probe, work, repeat, test_guard):
             print(name, engine, value["path"], value["median_ms"], value["score"], flush=True)
         # Keep both denominators, even if one implementation adds or drops beats.
         direct = {}
-        for setting in (mode, "auto"):
+        for setting in settings:
             rb = results["rb-" + setting]["beats"]
-            py = results["py-" + setting]["beats"]
+            counterpart = "auto" if setting == "auto" else mode
+            py = results["py-" + counterpart]["beats"]
             if rb is None:
                 direct[setting] = {"status": "timeout"}
                 continue
-            direct[setting] = {"rb_to_py": score(rb, py), "py_to_rb": score(py, rb)}
-            print(name, setting, "rb_to_py", direct[setting]["rb_to_py"], flush=True)
+            direct[setting] = {"python": counterpart, "rb_to_py": score(rb, py), "py_to_rb": score(py, rb)}
+            for direction in ("rb_to_py", "py_to_rb"):
+                print(name, setting, direction, direct[setting][direction], flush=True)
         cases[name] = dict(rate=rate, duration=seconds, reference=ref, results=results, direct=direct)
-    if not all(any("model_applied" in case["results"]["rb-" + mode]["path"]
-                   for case in cases.values() if "rb-" + mode in case["results"])
-               for mode in ("normal", "dynamic")):
-        print("WARNING: an explicit model mode always fell back. Inspect the recorded routes.")
     return cases
 
 
@@ -174,6 +173,13 @@ if __name__ == "__main__":
         binary = build(work, args.recordbox.resolve(), ROOT / "models")
         cases = run(binary, work, args.repeat, args.test_guard)
         Path("grid-comparison.json").write_text(json.dumps(cases, indent=2) + "\n")
+        for name, case in cases.items():
+            for key, value in case["results"].items():
+                if value["beats"] == []:
+                    raise SystemExit(f"{name} {key} produced an empty grid")
+                if (key in ("rb-normal", "rb-dynamic", "rb-auto") and value["beats"] is not None
+                        and "model_applied" not in value["path"]):
+                    raise SystemExit(f"{name} {key} unexpectedly fell back, see grid-comparison.json")
         missing = [(name, key) for name, case in cases.items() for key, value in case["results"].items()
                    if value["beats"] is None]
         for name, key in missing:

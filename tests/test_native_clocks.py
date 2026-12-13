@@ -1,0 +1,116 @@
+"""Read-only regression cases shared with Recordbox and Workbench."""
+import base64
+import json
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+import detect
+import verify_exact
+import writer
+from anlz import read_grid
+from test_anlz import analysis_file, dat_grid, mirror, section
+
+
+def shifted(entries, delta):
+    buf = bytearray(dat_grid(entries))
+    struct.pack_into(">h", buf, 18, delta)
+    return bytes(buf)
+
+
+class NativeClocks(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.dat = self.folder / "ANLZ.DAT"
+        self.ext = self.folder / "ANLZ.EXT"
+
+    def test_signed_header_and_raw_mirror_are_independent(self):
+        for delta, first in ((414, 29), (-166, 178), (-230, 236), (-32768, 32768),
+                             (32767, 1), (-200, 100), (5, 0xffffffff - 500)):
+            rows = [(3, 12000, first), (4, 12500, first + 500)]
+            self.dat.write_bytes(analysis_file(shifted(rows, delta)))
+            self.ext.write_bytes(analysis_file(mirror(0x01000002, [123, 0], rows)))
+            grid = read_grid(self.dat, self.ext)
+            self.assertEqual(grid.header_shift_ms, delta)
+            self.assertEqual(grid.raw_time_us[0], first * 1000 + 123)
+            self.assertEqual(grid.time_us[0], (first + delta) * 1000 + 123)
+            self.assertEqual(grid.has_preroll, first + delta < 0)
+            self.assertEqual(grid.time_us[1], (first + delta + 500) * 1000)
+            self.assertEqual(grid.mirror_state, "populated")
+            self.ext.write_bytes(analysis_file(mirror(0x02000002)))
+            self.assertEqual(read_grid(self.dat, self.ext).mirror_state, "cleared")
+            self.assertEqual(read_grid(self.dat, self.ext).time_us[0], (first + delta) * 1000)
+
+    def test_no_missing_beats_at_edits(self):
+        rows = [(1, 12000, 0), (2, 12000, 500), (3, 12000, 1000), (4, 12000, 1540),
+                (1, 12000, 2040), (1, 12000, 2540), (2, 12000, 4040)]
+        self.dat.write_bytes(analysis_file(shifted(rows, 17)))
+        g = read_grid(self.dat)
+        self.assertEqual((len(g.bars), g.bars[5], g.time_us[5]), (7, 1, 2557000))
+        self.assertEqual(g.time_us[-1], 4057000)
+
+    def test_semantic_and_pair_failures(self):
+        for rows in ([(0, 12000, 0)], [(5, 12000, 0)], [(1, 0, 0)],
+                     [(1, 100, 9), (2, 100, 9)], [(1, 100, 9), (2, 100, 8)]):
+            self.dat.write_bytes(analysis_file(dat_grid(rows)))
+            with self.assertRaises(ValueError):
+                read_grid(self.dat)
+        wrong = bytearray(dat_grid())
+        wrong[17] = 9
+        for content in (wrong, dat_grid() + section(b"PQT9", b"")):
+            self.dat.write_bytes(analysis_file(content))
+            with self.assertRaises(ValueError):
+                read_grid(self.dat)
+        rows = [(1, 12345, 42)]
+        self.dat.write_bytes(analysis_file(dat_grid(rows)))
+        for i in (12, 20, 48, 55):
+            bad = bytearray(mirror(0x02000002, [175], rows))
+            bad[i] = 1
+            self.ext.write_bytes(analysis_file(bad))
+            with self.assertRaisesRegex(ValueError, "reserved"):
+                read_grid(self.dat, self.ext)
+        self.ext.write_bytes(analysis_file(section(b"PPTH", struct.pack(">I", 4), b"\0B\0\0")))
+        with self.assertRaisesRegex(ValueError, "different media"):
+            read_grid(self.dat, self.ext)
+
+    def test_report_separates_effective_errors(self):
+        self.dat.write_bytes(analysis_file(shifted([(3, 12000, 178), (4, 12000, 678)], -166)))
+        report = {}
+        generated = (np.array([3, 1]), np.array([12000, 12001]), np.array([12999, 513000]))
+        with patch.object(verify_exact, "generated_grid", return_value=generated):
+            self.assertFalse(verify_exact.compare("test", self.folder, "model8", 60, True, report=report))
+        self.assertEqual(report["first_mismatch"], 1)
+        self.assertEqual(report["max_abs_delta_us"], 1000)
+        self.assertEqual(report["bar_mismatches"], 1)
+        self.assertEqual(report["tempo_mismatches"], 1)
+        json.dumps(report)
+
+    def test_analysis_clocks(self):
+        self.assertEqual([writer.analysis_rate(s) for s in (44100, 48000, 88200, 96000)],
+                         [44100, 48000, 44100, 48000])
+        for unit in writer.GRID_UNITS:
+            grid = detect.constant_grid([[0.6, 1]], 1, bpm=120, phase=4801 / unit, unit=unit)
+            self.assertEqual(grid["beats"][0]["us"], 4801 * 1_000_000 // unit)
+        pos = [4800, 28801, 52840, 76820]
+        np.testing.assert_array_equal(writer.encode_timestamps(pos, 48000),
+                                      [100000, 600020, 1100833, 1600416])
+
+    def test_public_sections(self):
+        data = json.loads(Path(__file__).with_name("public_grids.json").read_text(encoding="utf-8"))
+        for key, n, bpm, start, step in (("P016", 368, 128, 285, 5167.944365),
+                                         ("P053", 257, 120, 281, 5512.557861)):
+            pair = data[key]
+            self.dat.write_bytes(analysis_file(base64.b64decode(pair["PQTZ"], validate=True)))
+            self.ext.write_bytes(analysis_file(base64.b64decode(pair["PQT2"], validate=True)))
+            g = read_grid(self.dat, self.ext)
+            self.assertEqual((len(g.bars), g.revision, g.resolution_us), (n, 0x01000002, 1))
+            np.testing.assert_array_equal(g.bars, 1 + np.arange(n) % 4)
+            np.testing.assert_array_equal(g.bpm100, np.full(n, bpm * 100))
+            positions = writer.lattice_positions(start, step, n, 11025)
+            np.testing.assert_array_equal(writer.encode_timestamps(positions, 11025), g.time_us)

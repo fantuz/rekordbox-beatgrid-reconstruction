@@ -91,6 +91,11 @@ filterbanks from a locally installed rekordbox app:
 
 Generated files go to `extracted/` and are ignored by git.
 
+The optional `--grid-unit` selects the output clock (11025, 12000, 44100 or
+48000 samples/s). The default remains 44100 for the fitted grid. The reference
+reader distinguishes the signed playback shift from raw timestamps, verifies
+paired sections and reports preroll. [Reference diagnostics and public test pairs](tests/reference/README.md)
+
 ## Validation setup
 
 ```sh

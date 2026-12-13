@@ -53,11 +53,23 @@ SAMPLE_RATE = 44100
 ANALYSIS_UNIT = SAMPLE_RATE // 4
 
 
+GRID_UNITS = (11025, 12000, 44100, 48000)
+
+
+def analysis_rate(source_rate: int) -> int:
+    """Recordbox's 44.1/48 kHz analysis family selection."""
+    if not isinstance(source_rate, (int, np.integer)) or source_rate <= 0:
+        raise ValueError("expected a positive sample rate")
+    return 48000 if source_rate % 8000 == 0 else 44100
+
+
 def encode_timestamps(positions: np.ndarray, unit: int = SAMPLE_RATE) -> np.ndarray:
     """Map integer lattice positions to microsecond timestamps.
 
     ``us = pos * 1_000_000 // unit`` (truncation, integer arithmetic).
     """
+    if not isinstance(unit, (int, np.integer)) or unit <= 0:
+        raise ValueError("expected a positive integer clock")
     pos = np.asarray(positions, dtype=np.int64)
     return pos * 1_000_000 // int(unit)
 

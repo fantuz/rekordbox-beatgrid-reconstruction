@@ -45,7 +45,7 @@ jobs:
           - os: windows-2022
             python: '3.13'
             numpy: numpy>=2
-          - os: macos-15
+          - os: macos-15-intel
             python: '3.14'
             numpy: numpy>=2
     runs-on: ${{ matrix.os }}
@@ -69,14 +69,37 @@ jobs:
       - name: Ensure FFmpeg is available
         shell: bash
         run: |
-          if ! command -v ffmpeg >/dev/null; then
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             case "$RUNNER_OS" in
               Linux) sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg ;;
-              macOS) brew install ffmpeg ;;
+              macOS)
+                # Keep Intel CI within the job budget even without Homebrew bottles.
+                if [[ "$RUNNER_ARCH" == "X64" ]]; then
+                  bin="$RUNNER_TEMP/beatgrid-ffmpeg"
+                  mkdir -p "$bin"
+                  (
+                    cd "$bin"
+                    base=https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1
+                    for program in ffmpeg ffprobe; do
+                      curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
+                        -o "$program.gz" "$base/$program-darwin-x64.gz"
+                    done
+                    echo '929b375c1182d956c51f7ac25e0b2b0411fb01f6f407aa15c9758efeb4242106  ffmpeg.gz' | shasum -a 256 -c -
+                    echo 'd4da574d6e2e197bd259b47d69cf262df9e312af24ad960444f6d806d3d4c186  ffprobe.gz' | shasum -a 256 -c -
+                    gunzip ffmpeg.gz ffprobe.gz
+                    chmod +x ffmpeg ffprobe
+                  )
+                  echo "$bin" >> "$GITHUB_PATH"
+                  export PATH="$bin:$PATH"
+                else
+                  brew install ffmpeg
+                fi
+                ;;
               Windows) choco install ffmpeg --yes --no-progress ;;
             esac
           fi
           ffmpeg -version
+          ffprobe -version
       - run: python -m unittest discover -s tests -p "test_*.py" -v
       - run: python writer.py
 

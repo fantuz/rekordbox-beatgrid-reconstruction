@@ -17,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -32,14 +33,14 @@ from features import load_audio  # noqa: E402
 REFERENCE = Path(__file__).resolve().parent / "reference"
 
 
-def generated_grid(folder: Path, model: str, chunk_seconds: float):
+def generated_grid(folder: Path, model: str, chunk_seconds: float, unit: int = 44100):
     audio = load_audio(folder / "audio.m4a")
     duration = len(audio) / 44100.0
     beats = detect.detect(audio, model, chunk_seconds)
     if len(beats) < 2:
         empty = np.empty(0, dtype=np.int64)
         return empty, empty, empty
-    grid = detect.constant_grid(beats, duration)
+    grid = detect.constant_grid(beats, duration, unit=unit)
     bars = np.array([b["bar"] for b in grid["beats"]], dtype=np.int64)
     bpms = np.array([b["bpm"] for b in grid["beats"]], dtype=np.int64)
     us = np.array([b["us"] for b in grid["beats"]], dtype=np.int64)
@@ -47,12 +48,17 @@ def generated_grid(folder: Path, model: str, chunk_seconds: float):
 
 
 def compare(name: str, folder: Path, model: str, chunk_seconds: float,
-            allow_millisecond: bool = False) -> bool:
+            allow_millisecond: bool = False, *, grid_unit: int = 44100,
+            report: dict | None = None) -> bool:
     ref = read_grid(folder / "ANLZ.DAT", folder / "ANLZ.EXT")
+    if report is not None:
+        report.update(track=name, expected_count=len(ref.time_us), resolution_us=ref.resolution_us,
+                      header_shift_ms=ref.header_shift_ms, preroll=ref.has_preroll,
+                      mirror=ref.mirror_state, revision=ref.revision, grid_unit=grid_unit)
     if not len(ref.time_us):
         print(f"{name}: empty reference grid, no beat timing to verify")
         return False
-    bars, bpms, actual_us = generated_grid(folder, model, chunk_seconds)
+    bars, bpms, actual_us = generated_grid(folder, model, chunk_seconds, grid_unit)
     resolution = ref.resolution_us
     unit = "us" if resolution == 1 else "ms"
     print(f"\n{name}: expected {len(ref.time_us)} beats, generated {len(actual_us)}"
@@ -65,6 +71,17 @@ def compare(name: str, folder: Path, model: str, chunk_seconds: float,
     actual = actual_us[:n] // resolution
     mismatches = np.flatnonzero((ref.bars[:n] != bars[:n]) | (ref.bpm100[:n] != bpms[:n])
                                 | (expected != actual))
+    if report is not None:
+        delta = (actual - expected) * resolution
+        report.update(generated_count=len(actual_us), compared=n,
+                      unmatched_count=abs(len(ref.time_us) - len(actual_us)),
+                      timing_mismatches=int(np.count_nonzero(delta)),
+                      bar_mismatches=int(np.count_nonzero(ref.bars[:n] != bars[:n])),
+                      tempo_mismatches=int(np.count_nonzero(ref.bpm100[:n] != bpms[:n])),
+                      first_mismatch=int(mismatches[0]) if len(mismatches) else (n if not ok else None),
+                      first_delta_us=int(delta[0]) if n else None,
+                      last_delta_us=int(delta[-1]) if n else None,
+                      max_abs_delta_us=int(np.abs(delta).max()) if n else None)
     if len(mismatches):
         print(f"  MISMATCHES: {len(mismatches)}/{n}")
         for i in mismatches[:10]:
@@ -97,6 +114,8 @@ def main() -> None:
     parser.add_argument("--only", nargs="*")
     parser.add_argument("--allow-millisecond", action="store_true",
                         help="accept a match at millisecond precision when the EXT has no fractions")
+    parser.add_argument("--grid-unit", choices=detect.writer.GRID_UNITS, type=int, default=44100)
+    parser.add_argument("--report", type=Path, help="write per-track JSON diagnostics even on a mismatch")
     args = parser.parse_args()
 
     folders = []
@@ -123,14 +142,20 @@ def main() -> None:
         missing = sorted(set(args.only) - {f.name for f in folders})
         if missing:
             raise SystemExit("Missing requested reference pairs: " + ", ".join(missing))
-    results = []
+    reports = []
     for f in folders:
+        row = dict(track=f.name)
         try:
-            results.append(compare(f.name, f, args.model, args.chunk_seconds, args.allow_millisecond))
-        except ValueError as err:
+            row["passed"] = compare(f.name, f, args.model, args.chunk_seconds, args.allow_millisecond,
+                                    grid_unit=args.grid_unit, report=row)
+        except (ValueError, OSError) as err:
             print(f"{f.name}: {err}")
-            results.append(False)
-    if not all(results):
+            row.update(passed=False, error=str(err))
+        reports.append(row)
+    if args.report:
+        with args.report.open("x", encoding="utf-8") as stream:
+            json.dump(reports, stream, indent=2)
+    if not all(r["passed"] for r in reports):
         raise SystemExit(1)
     print("\nAll reference tracks match at the requested precision.")
 

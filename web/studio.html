@@ -78,6 +78,21 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 #bpmNow{color:var(--lime);font-size:18px}
 #advice{margin-top:8px}
 @media(max-width:480px){.adaptive{padding:12px}.adaptive button{font-size:13px;padding:0 9px}}
+.project-highlights{container-type:inline-size;display:block;margin:24px 0 0;padding:30px 0 8px;border-top:1px solid var(--line);color:inherit}
+.project-highlights h2{display:flex;align-items:center;gap:11px;margin:0 0 21px;font-size:clamp(23px,2.4vw,32px);font-weight:650;line-height:1.12;letter-spacing:-.045em}
+.project-highlights h2::before{content:"";width:23px;height:6px;background:var(--vio);flex:none}
+.project-highlights ul{list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:22px;margin:0;padding:0}
+.project-highlights li{display:block;margin:0;padding:0;min-width:0}
+.project-highlights h3{margin:0 0 6px;font-size:17px;font-weight:650;line-height:1.2;letter-spacing:-.025em;text-wrap:balance}
+.project-highlights p{margin:0;max-width:65ch;font-size:15px;line-height:1.45;letter-spacing:-.01em;color:#c1bdcf;text-wrap:pretty}
+@container (max-width:1050px){
+  .project-highlights ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .project-highlights li:first-child{grid-column:1/-1}
+}
+@container (max-width:600px){
+  .project-highlights ul{grid-template-columns:1fr;gap:17px}
+  .project-highlights h3{margin-bottom:3px}
+}
 </style>
 </head>
 <body>
@@ -130,6 +145,16 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 </section>
 </div>
 <div id="status" role="status"></div><div id="progress" class="note"></div>
+<section class="project-highlights" aria-labelledby="highlights-title">
+  <h2 id="highlights-title">Studio and detector features</h2>
+  <ul>
+    <li><h3>Detect beats and downbeats</h3><p>The Python detector uses a neural network to locate beats and the first beat of each bar. Import its JSON into Studio to compare the detections with the fitted grid.</p></li>
+    <li><h3>Follow a live drummer</h3><p>Python’s Dynamic mode tracks tempo beat by beat and preserves long rests. Auto compares overlapping eight-second windows to choose a steady or changing tempo.</p></li>
+    <li><h3>Hear where the grid drifts</h3><p>Run a WebAssembly tempo scan on a decoded track up to 15 minutes long. Loop 1 to 16 beats against the click to check the timing by ear.</p></li>
+    <li><h3>Work through a full set</h3><p>Play up to 12 hours of audio locally in a compatible browser. Studio builds streamed PCM WAV waveforms in blocks of up to 2 MiB.</p></li>
+    <li><h3>Trace beats with less memory</h3><p>For 60 seconds at 100 frames per second, the Python detector used 2.47 MiB to trace the beat sequence, down from 294 MiB.</p></li>
+  </ul>
+</section>
 <details><summary>How to adjust and practise a section</summary>
 <p>Pause at a downbeat and zoom to 0.5 seconds for fine positioning. In Local grid, choose <strong>Set beat 1 here</strong> to align the entire grid to the playhead. Tempo changes pivot around that point. Reset restores the original estimate.</p>
 <p>Choose 1, 2, 4, 8 or 16 beats to repeat a section from the current beat. Press the active length again to release it. Seeking outside a section or editing the grid clears the beat loop. The Loop checkbox repeats the entire track instead.</p>

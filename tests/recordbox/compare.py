@@ -173,13 +173,33 @@ def run(probe, work, repeat, test_guard, fixtures, timeout):
     return cases
 
 
+FRACTIONAL = {"fractional-44100", "fractional-48000"}
+
+
+def check_fractional_fallback(name, case):
+    """The guarded Recordbox build must retain the complete standard grid."""
+    if name not in FRACTIONAL:
+        return
+    result = case["results"]["rb-normal"]
+    if (not result["beats"] or len(result["beats"]) != 32
+            or result["beats"] != case["results"]["rb-standard"]["beats"]
+            or not any(line.startswith("fallback=") for line in result["path"])
+            or "model_applied" in result["path"]
+            or result["score"]["hits5"] != 32 or result["score"]["bars_wrong"] != 0):
+        raise SystemExit(f"{name} did not recover the expected standard grid")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recordbox", type=Path)
     parser.add_argument("--test-guard", action="store_true", help="test stopping a rejected scan after a reproduced timeout")
     parser.add_argument("--repeat", type=int, choices=range(1, 6), default=1)
     parser.add_argument("--suite", choices=("short", "native-0-4", "native-5-9"), default="short")
+    parser.add_argument("--expect-fractional-fallback", action="store_true",
+                        help="require both #223 controls to use the standard grid on the patched build")
     args = parser.parse_args()
+    if args.expect_fractional_fallback and (args.test_guard or args.suite != "short"):
+        parser.error("use the fractional fallback check alone with the short suite")
     os.environ.pop("PREPDECK_BEAT", None)
     os.environ.pop("PREPDECK_HP_MODE", None)
     with tempfile.TemporaryDirectory() as d:
@@ -195,12 +215,18 @@ if __name__ == "__main__":
             timeout = 60
         cases = run(binary, work, args.repeat, args.test_guard, fixtures, timeout)
         Path("grid-comparison.json").write_text(json.dumps(cases, indent=2) + "\n")
+        if args.expect_fractional_fallback and not FRACTIONAL.issubset(cases):
+            raise SystemExit("Both 127.4 BPM controls are required")
         for name, case in cases.items():
+            if args.expect_fractional_fallback:
+                check_fractional_fallback(name, case)
             for key, value in case["results"].items():
                 if value["beats"] == []:
                     raise SystemExit(f"{name} {key} produced an empty grid")
                 if (key in ("rb-normal", "rb-dynamic", "rb-auto") and value["beats"] is not None
                         and "model_applied" not in value["path"]):
+                    if args.expect_fractional_fallback and key == "rb-normal" and name in FRACTIONAL:
+                        continue
                     raise SystemExit(f"{name} {key} unexpectedly fell back, see grid-comparison.json")
         missing = [(name, key) for name, case in cases.items() for key, value in case["results"].items()
                    if value["beats"] is None]

@@ -1,5 +1,22 @@
 # rekordbox beat-grid detector — reconstruction
 
+<!-- project-badges:start -->
+<p align="center">
+  <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/beatgrid-checks.yml?query=branch%3Amain"><img src="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/beatgrid-checks.yml/badge.svg?branch=main" alt="Beatgrid checks on main" height="20"></a>
+  <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/compare-recordbox.yml?query=branch%3Amain"><img src="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/compare-recordbox.yml/badge.svg?branch=main" alt="Latest Recordbox grid comparison on main" height="20"></a>
+  <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/github-code-scanning/codeql?query=branch%3Amain"><img src="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/github-code-scanning/codeql/badge.svg?branch=main" alt="CodeQL analysis on main" height="20"></a>
+  <br>
+  <a href="#usage"><img src="https://img.shields.io/badge/Python-3.11%2B-3776ab?logo=python&amp;logoColor=white" alt="Python 3.11 or newer" height="20"></a>
+  <a href="#reproducing-the-checks"><img src="https://img.shields.io/badge/tested-Linux%20%7C%20macOS%20%7C%20Windows-507269" alt="Tested on Linux, macOS and Windows" height="20"></a>
+  <a href="https://fantuz.github.io/rekordbox-beatgrid-reconstruction/"><img src="https://img.shields.io/badge/Beatgrid%20Studio-open%20demo-72509a" alt="Open Beatgrid Studio in the browser" height="20"></a>
+  <a href="#compare-saved-grids-with-prolink"><img src="https://img.shields.io/badge/Prolink-offline%20comparison-365aa2" alt="Compare saved beat grids with Prolink offline" height="20"></a>
+  <br>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/code-MIT-2e7d32" alt="Source code under the MIT license" height="20"></a>
+  <a href="models/LICENSE-CC-BY-NC-SA-4.0.txt"><img src="https://img.shields.io/badge/models-CC%20BY--NC--SA%204.0-8250df" alt="Model data under CC BY-NC-SA 4.0" height="20"></a>
+  <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/commits/main"><img src="https://img.shields.io/github/last-commit/fantuz/rekordbox-beatgrid-reconstruction/main" alt="Last commit on main" height="20"></a>
+</p>
+<!-- project-badges:end -->
+
 A Python reconstruction of the beat/downbeat detector used by **rekordbox 7** for
 automatic beat-grid analysis.
 

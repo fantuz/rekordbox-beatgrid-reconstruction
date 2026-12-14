@@ -20,10 +20,11 @@ async function run() {
       if (/^https?:/.test(request.url())) errors.push(request.url());
     });
     await page.goto(pathToFileURL(process.argv[2]).href);
+    const star = page.getByRole('link', {name: 'Star on GitHub', exact: true});
+    assert.equal(await star.getAttribute('href'), 'https://github.com/fantuz/rekordbox-beatgrid-reconstruction');
     const follow = page.locator('nav a[href="https://github.com/fantuz"]');
     assert.equal(await follow.innerText(), 'Follow me ↗');
-    assert.equal(await follow.evaluate(a => a.previousElementSibling.href),
-      'https://github.com/fantuz/rekordbox-beatgrid-reconstruction');
+    assert.equal((await star.boundingBox()).y, (await follow.boundingBox()).y);
     await page.click('#tempoDemo');
     await page.waitForFunction(() => document.querySelector('#mode').value === 'adaptive');
     assert.equal(await page.textContent('#count'), '58');

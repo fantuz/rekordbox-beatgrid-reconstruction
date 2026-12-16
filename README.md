@@ -23,12 +23,12 @@ automatic beat-grid analysis.
 
 ## Downloads
 
-| Download v0.1.0 | Getting started |
+| Download v0.1.1 | Getting started |
 | --- | --- |
-| **[Beatgrid Studio ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.0/beatgrid-studio-v0.1.0.zip)** | Extract the ZIP and open `index.html` in your browser. Choose **120 → 100 demo** and press **Play**. |
-| **[Python detector and models ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.0/beatgrid-python-v0.1.0.zip)** | For neural beat and downbeat detection, follow the [setup instructions](#usage). Requires Python 3.11+, FFmpeg and ffprobe. |
+| **[Beatgrid Studio ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.1/beatgrid-studio-v0.1.1.zip)** | Extract the ZIP and open `index.html` in your browser. Choose **120 → 100 demo** and press **Play**. |
+| **[Python detector and models ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.1/beatgrid-python-v0.1.1.zip)** | For neural beat and downbeat detection, follow the [setup instructions](#usage). Requires Python 3.11+, FFmpeg and ffprobe. |
 
-[Latest release](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest) · [v0.1.0 checksums](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.0/SHA256SUMS) · [Model license](models/LICENSE-CC-BY-NC-SA-4.0.txt)
+[Latest release](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest) · [v0.1.1 checksums](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.1/SHA256SUMS) · [Model license](models/LICENSE-CC-BY-NC-SA-4.0.txt)
 
 ## How it works
 
@@ -322,9 +322,9 @@ agreement. The desktop companion handling draws on observations from recordbox.
 
 ### Compare saved grids with Prolink
 
-The Linux job also compiles the [Prolink encoder](https://github.com/fantuz/prolink/blob/23dbd855a83acf71ad25bce1ff748dfb41c08940/crates/prolink-proto/src/analysis.rs)
+The Linux job also compiles the [Prolink v0.8.3 encoder](https://github.com/fantuz/prolink/blob/7e21f9740fb5c97f5bfb88fa4d57ce8890a04b04/crates/prolink-proto/src/analysis.rs)
 with `rustc`. To run this comparison locally, use a trusted Prolink checkout
-at `23dbd855a83acf71ad25bce1ff748dfb41c08940` and run
+at `7e21f9740fb5c97f5bfb88fa4d57ce8890a04b04` and run
 `python tests/verify_prolink.py ../prolink`. No device or audio is required.
 
 | Context | Timing for the same beat |

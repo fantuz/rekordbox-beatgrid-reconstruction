@@ -115,12 +115,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: fantuz/prolink
-          ref: bd2dd5c4865ea0647937a37e6eb78af18c6e7a93 # 0.7.1 source
+          ref: 23dbd855a83acf71ad25bce1ff748dfb41c08940 # fantuz/prolink#63
           persist-credentials: false
           path: prolink-reference
           sparse-checkout: crates/prolink-proto/src/analysis.rs
           sparse-checkout-cone-mode: false
-      - name: Compare the two public grids and signed edits with Prolink
+      - name: Compare public grids, signed edits and long sessions with Prolink
         if: runner.os == 'Linux'
         run: python tests/verify_prolink.py prolink-reference
       - name: Build Beatgrid Studio and check offline exchange with the Python detector

@@ -93,6 +93,16 @@ def compare(name: str, folder: Path, model: str, chunk_seconds: float,
                       first_delta_us=int(delta[0]) if n else None,
                       last_delta_us=int(delta[-1]) if n else None,
                       max_abs_delta_us=int(np.abs(delta).max()) if n else None)
+        # PQTZ records carry whole milliseconds before any playback edit.
+        # Quantize each timestamp separately so a 1 us boundary crossing counts.
+        raw_delta_ms = actual_us[:n] // 1000 - ref.raw_time_us[:n] // 1000
+        raw_errors = int(np.count_nonzero(raw_delta_ms))
+        report.update(raw_pqtz_timing_mismatches=raw_errors,
+                      raw_pqtz_first_delta_ms=int(raw_delta_ms[0]) if n else None,
+                      raw_pqtz_last_delta_ms=int(raw_delta_ms[-1]) if n else None,
+                      raw_pqtz_max_abs_delta_ms=int(np.abs(raw_delta_ms).max()) if n else None,
+                      raw_pqtz_grid_match=(report["unmatched_count"] == 0 and raw_errors == 0
+                                           and report["bar_mismatches"] == report["tempo_mismatches"] == 0))
     if len(mismatches):
         print(f"  MISMATCHES: {len(mismatches)}/{n}")
         for i in mismatches[:10]:

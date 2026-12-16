@@ -40,6 +40,21 @@ Use `--report results.json` with a fresh filename for JSON diagnostics. Deltas
 compare matching indices in microseconds after quantizing to the available
 precision. Counts, bar errors and tempo errors are separate.
 
+The `raw_pqtz_*` fields compare the generated grid with the original DAT
+records, which supply the whole milliseconds used by the
+[Prolink encoder comparison](../../README.md#compare-saved-grids-with-prolink).
+The verifier rounds each timestamp down to milliseconds before subtracting the
+raw reference from the generated value. For example, a 125.099 ms beat with
+a −166 ms playback edit has an effective time of −40.901 ms. A generated
+125.099 ms beat differs by +166000 µs on playback and 0 ms in the raw record.
+
+`raw_pqtz_timing_mismatches` counts differences at shared indices.
+`raw_pqtz_first_delta_ms`, `raw_pqtz_last_delta_ms` and
+`raw_pqtz_max_abs_delta_ms` are null when no beats overlap.
+`raw_pqtz_grid_match` also requires matching lengths, bars and tempos.
+This diagnostic leaves the effective-time pass criteria unchanged and
+does not test a physical player.
+
 [Public timing fixtures](../public_grids.json) contain only the PQTZ and PQT2
 numeric sections from two [rekordcrate demo pairs](https://github.com/Holzhaus/rekordcrate/tree/68cd702e9c78bde4b9eab477e0a7547a0cb69768/data/complete_export/demo_tracks/PIONEER/USBANLZ).
 The test wraps them in minimal PMAI containers and checks 368 and 257 beats

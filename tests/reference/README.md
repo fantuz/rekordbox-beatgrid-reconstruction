@@ -35,6 +35,18 @@ disagree with an audio-only estimate. The lattice check uses raw times because
 the edit can move a beat off its original sample clock. Negative effective
 times remain visible in the report and keep their original indices.
 
+The optional **Set 1.1** marker is reported as `bar_origin_beat`. It is a
+one-based position in the original DAT beat list, including any preroll.
+The report uses `null` when the origin is automatic or absent. The marker
+does not change the beat numbers, move the beats or establish downbeat
+accuracy. A header-only edit can keep this marker while losing the EXT
+fractions. In that case the existing `--allow-millisecond` rule applies.
+
+The [Recordbox format notes and exporter](https://github.com/adamsardo/recordbox/blob/0a739b62f3a46dc28c3bf7fea891a5bfdfeee6e7/app/src/export/anlz.rs#L175-L186)
+identify the big-endian word at PQT2 offset 48. The reader rejects an
+origin beyond the DAT beat count, nonzero reserved bytes at 52–55 and
+stale anchors or checksums.
+
 Use `--grid-unit 48000` to select the output clock, or 44100, 11025 or 12000.
 Use `--report results.json` with a fresh filename for JSON diagnostics. Deltas
 compare matching indices in microseconds after quantizing to the available

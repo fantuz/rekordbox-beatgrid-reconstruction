@@ -30,11 +30,11 @@ def dat_grid(entries=ENTRIES):
     return section(b"PQTZ", struct.pack(">III", 0, 0x80000, len(entries)), records)
 
 
-def mirror(revision, fractions=(), entries=()):
+def mirror(revision, fractions=(), entries=(), *, origin=0):
     ends = (entries[0], entries[-1]) if entries else [(0, 0, 0)] * 2
     header = struct.pack(">III", 0, revision, 0)
     header += b"".join(struct.pack(">HHI", *entry) for entry in ends)
-    header += struct.pack(">IIII", len(entries), sum(map(sum, entries)) & 0xffffffff, 0, 0)
+    header += struct.pack(">IIII", len(entries), sum(map(sum, entries)) & 0xffffffff, origin, 0)
     return section(b"PQT2", header, np.asarray(fractions, dtype=">u2").tobytes())
 
 

@@ -77,12 +77,15 @@ class ProlinkComparison(unittest.TestCase):
         full = mirror(0x01000002, [999, 0, 123], rows)
         cleared = mirror(0x02000002)
         _, baseline = self.compare(dat_grid(rows), full)
+        marked = mirror(0x01000002, [999, 0, 123], rows, origin=2)
         for shift in (414, -166):
             q = bytearray(dat_grid(rows))
             struct.pack_into(">h", q, 18, shift)
-            for companion, fraction in ((full, 999), (cleared, 0)):
-                with self.subTest(shift=shift, fraction=fraction):
+            for companion, fraction, origin in ((full, 999, None), (cleared, 0, None),
+                                                 (marked, 999, 2), (mirror(0x02000002, origin=2), 0, 2)):
+                with self.subTest(shift=shift, fraction=fraction, origin=origin):
                     grid, blob = self.compare(q, companion)
+                    self.assertEqual(grid.bar_origin_beat, origin)
                     self.assertEqual(grid.time_us[0], (100 + shift) * 1000 + fraction)
                     self.assertEqual(grid.has_preroll, shift < 0)
                     self.assertEqual(blob, baseline)

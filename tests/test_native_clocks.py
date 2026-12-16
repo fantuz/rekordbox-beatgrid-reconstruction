@@ -47,6 +47,47 @@ class NativeClocks(unittest.TestCase):
             self.assertEqual(read_grid(self.dat, self.ext).mirror_state, "cleared")
             self.assertEqual(read_grid(self.dat, self.ext).time_us[0], (first + delta) * 1000)
 
+    def test_explicit_bar_origin_is_metadata_and_keeps_the_original_indices(self):
+        rows = [(4, 12000, 100), (1, 12000, 600)]
+        self.dat.write_bytes(analysis_file(shifted(rows, -166)))
+        for revision in (0x01000002, 0x02000002):
+            for origin in (1, 2):
+                for full in (True, False):
+                    with self.subTest(revision=revision, origin=origin, full=full):
+                        data = (mirror(revision, [999, 123], rows, origin=origin) if full
+                                else mirror(revision, origin=origin))
+                        self.ext.write_bytes(analysis_file(data))
+                        grid = read_grid(self.dat, self.ext)
+                        self.assertEqual(grid.bar_origin_beat, origin)
+                        self.assertEqual(grid.mirror_state, "populated" if full else "cleared")
+                        self.assertEqual(grid.resolution_us, 1 if full else 1000)
+                        np.testing.assert_array_equal(grid.bars, [4, 1])
+                        times = [-65001, 434123] if full else [-66000, 434000]
+                        np.testing.assert_array_equal(grid.time_us, times)
+                        np.testing.assert_array_equal(grid.raw_time_us, np.array(times) + 166000)
+                        self.assertEqual(self.ext.read_bytes(), analysis_file(data))
+        self.assertIsNone(read_grid(self.dat).bar_origin_beat)
+        self.ext.write_bytes(analysis_file(mirror(0x01000002, [999, 123], rows)))
+        self.assertIsNone(read_grid(self.dat, self.ext).bar_origin_beat)
+
+    def test_origin_does_not_bypass_mirror_validation(self):
+        rows = [(1, 12000, 100), (2, 12000, 600)]
+        self.dat.write_bytes(analysis_file(dat_grid(rows)))
+        for full in (True, False):
+            def companion(origin):
+                return (mirror(0x01000002, [1, 2], rows, origin=origin) if full
+                        else mirror(0x02000002, origin=origin))
+            for origin in (3, 0xffffffff, 1 << 24):
+                self.ext.write_bytes(analysis_file(companion(origin)))
+                with self.assertRaisesRegex(ValueError, "bar origin"):
+                    read_grid(self.dat, self.ext)
+            for pos in (24, 32, 43, 47, 52, 55):
+                bad = bytearray(companion(1))
+                bad[pos] ^= 1
+                self.ext.write_bytes(analysis_file(bad))
+                with self.subTest(pos=pos, full=full), self.assertRaises(ValueError):
+                    read_grid(self.dat, self.ext)
+
     def test_no_missing_beats_at_edits(self):
         rows = [(1, 12000, 0), (2, 12000, 500), (3, 12000, 1000), (4, 12000, 1540),
                 (1, 12000, 2040), (1, 12000, 2540), (2, 12000, 4040)]
@@ -69,7 +110,7 @@ class NativeClocks(unittest.TestCase):
                 read_grid(self.dat)
         rows = [(1, 12345, 42)]
         self.dat.write_bytes(analysis_file(dat_grid(rows)))
-        for i in (12, 20, 48, 55):
+        for i in (12, 20, 52, 55):
             bad = bytearray(mirror(0x02000002, [175], rows))
             bad[i] = 1
             self.ext.write_bytes(analysis_file(bad))
@@ -93,7 +134,7 @@ class NativeClocks(unittest.TestCase):
 
     def test_raw_pqtz_report_keeps_signed_edits_out_of_the_dat_clock(self):
         rows = [(3, 12740, 125), (4, 12740, 596)]
-        self.ext.write_bytes(analysis_file(mirror(0x01000002, [99, 123], rows)))
+        self.ext.write_bytes(analysis_file(mirror(0x01000002, [99, 123], rows, origin=2)))
         for shift in (-166, 414):
             self.dat.write_bytes(analysis_file(shifted(rows, shift)))
             for offset, expected_ms in ((0, 0), (900, 0), (901, 1), (-100, -1)):
@@ -105,6 +146,7 @@ class NativeClocks(unittest.TestCase):
                         self.assertFalse(verify_exact.compare("test", self.folder, "model8", 60,
                                                               report=report))
                     self.assertEqual(report["first_delta_us"], offset - shift * 1000)
+                    self.assertEqual(report["bar_origin_beat"], 2)
                     self.assertEqual(report["timing_mismatches"], 2)
                     self.assertEqual(report["raw_pqtz_first_delta_ms"], expected_ms)
                     self.assertEqual(report["raw_pqtz_last_delta_ms"], 0)

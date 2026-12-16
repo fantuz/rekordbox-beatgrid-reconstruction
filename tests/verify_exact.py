@@ -65,6 +65,7 @@ def compare(name: str, folder: Path, model: str, chunk_seconds: float,
     if report is not None:
         report.update(track=name, expected_count=len(ref.time_us), resolution_us=ref.resolution_us,
                       header_shift_ms=ref.header_shift_ms, preroll=ref.has_preroll,
+                      bar_origin_beat=ref.bar_origin_beat,
                       mirror=ref.mirror_state, revision=ref.revision, grid_unit=grid_unit, mode=mode)
     if not len(ref.time_us):
         print(f"{name}: empty reference grid, no beat timing to verify")

@@ -16,6 +16,8 @@ class ReferenceGrid:
     header_shift_ms: int = 0
     revision: int | None = None
     mirror_state: str = "absent"
+    # Explicit Set 1.1 position, one-based in the original DAT beat list.
+    bar_origin_beat: int | None = None
 
     @property
     def raw_time_us(self) -> np.ndarray:
@@ -120,14 +122,20 @@ def read_grid(dat_path: Path, ext_path: Path | None = None) -> ReferenceGrid:
     revision = struct.unpack_from(">I", p, 16)[0]
     if revision not in (0x01000002, 0x02000002):
         raise ValueError(f"{ext_path}: unsupported PQT2 revision {revision:#010x}")
-    if any(p[12:16] + p[20:24] + p[48:56]):
+    if any(p[12:16] + p[20:24] + p[52:56]):
         raise ValueError(f"{ext_path}: nonzero reserved PQT2 field")
+    # PQT2 can retain an explicit bar origin even after its fractions are
+    # cleared. It refers to the DAT, including any beats before time zero.
+    origin = struct.unpack_from(">I", p, 48)[0]
+    if origin > count:
+        raise ValueError(f"{ext_path}: PQT2 bar origin outside the PQTZ beat list")
+    coarse.bar_origin_beat = origin or None
     n, checksum = struct.unpack_from(">II", p, 40)
     if len(p) != 56 + 2 * n:
         raise ValueError(f"{ext_path}: PQT2 count disagrees with its length")
-    if revision == 0x02000002 and n == 0:
-        # A desktop grid edit can clear the entire mirror, including its anchors.
-        if any(p[12:16]) or any(p[20:]):
+    if n == 0 and (revision == 0x02000002 or origin):
+        # A header-only edit carries no anchors, count or checksum.
+        if any(p[24:48]):
             raise ValueError(f"{ext_path}: inconsistent cleared PQT2 header")
         coarse.revision = revision
         coarse.mirror_state = "cleared"
@@ -145,4 +153,5 @@ def read_grid(dat_path: Path, ext_path: Path | None = None) -> ReferenceGrid:
         coarse.revision = revision
         coarse.mirror_state = "empty"
         return coarse
-    return ReferenceGrid(bars, bpms, coarse.time_us + fractions, 1, shift, revision, "populated")
+    return ReferenceGrid(bars, bpms, coarse.time_us + fractions, 1, shift, revision, "populated",
+                         bar_origin_beat=coarse.bar_origin_beat)

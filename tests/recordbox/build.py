@@ -18,6 +18,25 @@ def replace_once(text, old, new):
     return text.replace(old, new, 1)
 
 
+def rust_items(lines, first, last=None):
+    """Extract adjacent top-level items from the pinned, unindented Rust source."""
+    def locate(prefix):
+        matches = [i for i, line in enumerate(lines) if line.startswith(prefix)]
+        if len(matches) != 1:
+            raise ValueError(f"Expected one Recordbox declaration for {prefix!r}")
+        return matches[0]
+
+    start = locate(first)
+    stop = locate(last) if last else start
+    if stop < start:
+        raise ValueError(f"Recordbox declaration {last!r} precedes {first!r}")
+    if start and lines[start - 1].startswith("#[derive("):
+        start -= 1
+    if not lines[stop].rstrip().endswith(";"):
+        stop = lines.index("}\n", stop)
+    return "".join(lines[start:stop + 1])
+
+
 def tensors(weights, banks):
     for size in (1024, 2048, 4096):
         yield banks[f"fb{size}"]
@@ -53,23 +72,23 @@ def build(work, recordbox, models):
     # Reuse Recordbox's dependency versions. Cargo drops the unused GUI packages.
     shutil.copyfile(recordbox / "app/Cargo.lock", work / "Cargo.lock")
 
-    # Extract the grid and estimator only. Guard the line ranges with the pinned
-    # checkout in CI. Include original grid replay, dynamic and precision modules.
-    model = (src / "model.rs").read_text().splitlines(keepends=True)
-    (out / "model.rs").write_text("use serde::{Deserialize, Serialize};\n" + "".join(model[330:529]))
-    lines = (src / "analysis.rs").read_text().splitlines(keepends=True)
-    # The Classic phase vote changes size as the estimator evolves. Stop at
-    # the end of the grid helpers instead of truncating a function by line.
-    shift = next(i for i, line in enumerate(lines) if line.startswith("pub fn shift_grid("))
-    end = lines.index("}\n", shift) + 1
-    body = "".join(lines[8:29] + lines[30:39] + lines[72:75] + lines[172:203]
-                   + lines[242:292] + lines[350:end])
+    # Key analysis and UI changes can move these blocks between Recordbox revisions.
+    model = (src / "model.rs").read_text(encoding="utf-8").splitlines(keepends=True)
+    grid = rust_items(model, "pub struct BeatGrid {", "pub fn nearest_beat(")
+    (out / "model.rs").write_text("use serde::{Deserialize, Serialize};\n" + grid, encoding="utf-8")
+    lines = (src / "analysis.rs").read_text(encoding="utf-8").splitlines(keepends=True)
+    body = (rust_items(lines, "pub struct AnalysisSettings {", "mod precision;")
+            + rust_items(lines, "pub mod rb_hp;", "impl Default for AnalysisSettings {")
+            + rust_items(lines, "pub fn own_beat_engine(")
+            + rust_items(lines, "fn analyze_grid(")
+            + rust_items(lines, "pub struct Biquad {", "pub const HIGH_CUT:")
+            + rust_items(lines, "const ONSET_FPS:", "pub fn shift_grid("))
     body = replace_once(body, "fn analyze_grid(", "pub fn analyze_grid(")
     body = replace_once(body, "let using_port = ported.is_some();",
                         'let using_port = ported.is_some(); eprintln!("ported={using_port}");')
     (out / "analysis.rs").write_text(
         "use crate::{audio::Decoded, model::BeatGrid};\n"
-        "use rustfft::{num_complex::Complex, FftPlanner};\n" + body)
+        "use rustfft::{num_complex::Complex, FftPlanner};\n" + body, encoding="utf-8")
 
     hp = out / "analysis/rb_hp.rs"
     s = hp.read_text()

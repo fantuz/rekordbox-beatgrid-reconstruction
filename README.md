@@ -320,6 +320,12 @@ and millisecond. A populated fractional table still requires microsecond
 agreement. The desktop companion handling draws on observations from recordbox.
 [Reference-file instructions](tests/reference/README.md) · [recordbox grid-edit findings](https://github.com/fantuz/recordbox/blob/60e934e8b8a605b1fa2dff818d6439e5e20cae7f/docs/LIBRARY-SYNC.md)
 
+The separate [Recordbox comparison](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/compare-recordbox.yml)
+tests the detector against [Recordbox v0.11.3](https://github.com/fantuz/recordbox/releases/tag/v0.11.3).
+It runs short controls and ten drum programs. The results measure beat
+timing and bar position separately. A passing run can still contain
+downbeat errors.
+
 ### Compare saved grids with Prolink
 
 The Linux job also compiles the [Prolink v0.8.3 encoder](https://github.com/fantuz/prolink/blob/7e21f9740fb5c97f5bfb88fa4d57ce8890a04b04/crates/prolink-proto/src/analysis.rs)
@@ -347,6 +353,8 @@ With [local reference files](tests/reference/README.md), run
 `python tests/verify_exact.py --report comparison.json`. The
 `raw_pqtz_grid_match` field checks the generated grid against the raw DAT
 records. A match here alongside a playback mismatch can flag a saved edit.
+The optional `bar_origin_beat` field identifies the original beat marked
+**Set 1.1**, counting from one even when the grid starts before playback.
 The pass criteria still use the effective time at the available precision.
 
 This tests the current software transform. Confirming how a deck handles

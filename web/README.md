@@ -1,6 +1,8 @@
 # Beatgrid Studio
 
-Build a single HTML page and open it in a modern browser. Playback, analysis and export run on the device. The page embeds its WebAssembly module and requires no web server, network requests, microphone or account.
+**[Download Studio v0.1.0](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.0/beatgrid-studio-v0.1.0.zip)** · [Latest release](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest)
+
+Extract the ZIP and open `index.html` in a modern browser. Select **120 → 100 demo** and press **Play**. Playback, analysis and export run on the device. The page embeds its WebAssembly module and requires no web server, network requests, microphone or account.
 
 ## Build and verify
 
@@ -20,8 +22,8 @@ Python detections and a fitted 127.4 BPM grid through Studio's JSON reader and
 exporter, checking beat numbers, tempo labels and microsecond timestamps.
 
 The Linux job in **Beatgrid checks** runs both checks from the source archive.
-Download its **beatgrid-studio** artifact and extract `index.html` to use the
-tested page offline. Publishing the file to Pages is a separate step.
+For a development build, the **beatgrid-studio** artifact contains the tested
+page. Publishing the file to Pages is a separate step.
 
 Open `web/dist/index.html`. The checked-in `studio.html` is a template. The build inserts `adaptive.js` and compiles `tempo.rs` into an embedded module. The generated file is ignored by Git. To publish, put the built HTML at the root of the separate `gh-pages` branch as `index.html`. Check for changes on that branch before replacing it. The starting UI here comes from the [published browser edition](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/commit/c8936677b922bfe382cca42d95f561ec699180b5).
 

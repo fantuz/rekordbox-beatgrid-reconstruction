@@ -2,6 +2,7 @@
 
 <!-- project-badges:start -->
 <p align="center">
+  <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest"><img src="https://img.shields.io/github/v/release/fantuz/rekordbox-beatgrid-reconstruction?label=Download&amp;color=238636" alt="Download the latest release" height="20"></a>
   <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/beatgrid-checks.yml?query=branch%3Amain"><img src="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/beatgrid-checks.yml/badge.svg?branch=main" alt="Beatgrid checks on main" height="20"></a>
   <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/compare-recordbox.yml?query=branch%3Amain"><img src="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/compare-recordbox.yml/badge.svg?branch=main" alt="Latest Recordbox grid comparison on main" height="20"></a>
   <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/github-code-scanning/codeql?query=branch%3Amain"><img src="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/github-code-scanning/codeql/badge.svg?branch=main" alt="CodeQL analysis on main" height="20"></a>
@@ -20,6 +21,17 @@
 A Python reconstruction of the beat/downbeat detector used by **rekordbox 7** for
 automatic beat-grid analysis.
 
+## Downloads
+
+| Download v0.1.0 | Getting started |
+| --- | --- |
+| **[Beatgrid Studio ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.0/beatgrid-studio-v0.1.0.zip)** | Extract the ZIP and open `index.html` in your browser. Choose **120 → 100 demo** and press **Play**. |
+| **[Python detector and models ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.0/beatgrid-python-v0.1.0.zip)** | For neural beat and downbeat detection, follow the [setup instructions](#usage). Requires Python 3.11+, FFmpeg and ffprobe. |
+
+[Latest release](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest) · [v0.1.0 checksums](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.0/SHA256SUMS) · [Model license](models/LICENSE-CC-BY-NC-SA-4.0.txt)
+
+## How it works
+
 The short version: rekordbox’s high-precision analysis is a C++/TensorFlow port
 of **madmom’s joint beat and downbeat tracker** (Böck, Krebs & Widmer, ISMIR
 2016). This repository contains the reconstructed feature pipeline, BLSTM
@@ -34,12 +46,9 @@ endorsed by AlphaTheta/Pioneer DJ.
 [Beatgrid Studio](https://fantuz.github.io/rekordbox-beatgrid-reconstruction/)
 plays a track against a click and compares grids. The [browser source and build
 guide](web/README.md) include a WebAssembly port of the pulse estimate, tempo
-change test and local tempo labels. Try **120 → 100 demo** in a build from this
-branch. For full neural detection, run the Python CLI below and import its JSON.
-
-To run Studio offline, download the **beatgrid-studio** artifact from a recent
-successful [Beatgrid checks run](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/beatgrid-checks.yml).
-Extract the archive and open `index.html` in a browser.
+change test and local tempo labels. For full neural detection, run the Python
+CLI below and import its JSON into Studio. Both [downloads](#downloads) work
+offline once installed.
 
 ## What rekordbox does
 
@@ -313,9 +322,9 @@ agreement. The desktop companion handling draws on observations from recordbox.
 
 ### Compare saved grids with Prolink
 
-The Linux job also compiles the [Prolink 0.7.1 encoder](https://github.com/fantuz/prolink/blob/bd2dd5c4865ea0647937a37e6eb78af18c6e7a93/crates/prolink-proto/src/analysis.rs#L113-L155)
+The Linux job also compiles the [Prolink encoder](https://github.com/fantuz/prolink/blob/23dbd855a83acf71ad25bce1ff748dfb41c08940/crates/prolink-proto/src/analysis.rs)
 with `rustc`. To run this comparison locally, use a trusted Prolink checkout
-at `bd2dd5c4865ea0647937a37e6eb78af18c6e7a93` and run
+at `23dbd855a83acf71ad25bce1ff748dfb41c08940` and run
 `python tests/verify_prolink.py ../prolink`. No device or audio is required.
 
 | Context | Timing for the same beat |
@@ -326,10 +335,19 @@ at `bd2dd5c4865ea0647937a37e6eb78af18c6e7a93` and run
 
 The check covers all 368 P016 and 257 P053 entries. It compares the full
 list, including bar resets and local tempo, and checks the 20-byte prefix
-and 16-byte records. The fifth prefix word can vary between replies.
+and 16-byte records. On a synthetic edited grid, the check also simulates
+more than 29 hours of uptime. The fifth prefix word stops at its maximum
+while every other byte stays the same.
+
 For example, 100 ms with an edit of −166 ms and a fraction of 999 µs
 plays at −65,001 µs in the Python reference. The encoder still receives
 100 ms. A cleared mirror drops the fraction, giving −66,000 µs.
+
+With [local reference files](tests/reference/README.md), run
+`python tests/verify_exact.py --report comparison.json`. The
+`raw_pqtz_grid_match` field checks the generated grid against the raw DAT
+records. A match here alongside a playback mismatch can flag a saved edit.
+The pass criteria still use the effective time at the available precision.
 
 This tests the current software transform. Confirming how a deck handles
 an edited grid needs a matching DAT/EXT pair and a captured reply. Treat CDJ

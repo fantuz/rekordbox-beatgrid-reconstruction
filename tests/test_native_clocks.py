@@ -91,6 +91,57 @@ class NativeClocks(unittest.TestCase):
         self.assertEqual(report["tempo_mismatches"], 1)
         json.dumps(report)
 
+    def test_raw_pqtz_report_keeps_signed_edits_out_of_the_dat_clock(self):
+        rows = [(3, 12740, 125), (4, 12740, 596)]
+        self.ext.write_bytes(analysis_file(mirror(0x01000002, [99, 123], rows)))
+        for shift in (-166, 414):
+            self.dat.write_bytes(analysis_file(shifted(rows, shift)))
+            for offset, expected_ms in ((0, 0), (900, 0), (901, 1), (-100, -1)):
+                with self.subTest(shift=shift, offset=offset):
+                    generated = (np.array([3, 4]), np.array([12740, 12740]),
+                                 np.array([125099 + offset, 596123]))
+                    report = {}
+                    with patch.object(verify_exact, "generated_grid", return_value=generated):
+                        self.assertFalse(verify_exact.compare("test", self.folder, "model8", 60,
+                                                              report=report))
+                    self.assertEqual(report["first_delta_us"], offset - shift * 1000)
+                    self.assertEqual(report["timing_mismatches"], 2)
+                    self.assertEqual(report["raw_pqtz_first_delta_ms"], expected_ms)
+                    self.assertEqual(report["raw_pqtz_last_delta_ms"], 0)
+                    self.assertEqual(report["raw_pqtz_max_abs_delta_ms"], abs(expected_ms))
+                    self.assertEqual(report["raw_pqtz_timing_mismatches"], int(expected_ms != 0))
+                    self.assertEqual(report["raw_pqtz_grid_match"], expected_ms == 0)
+                    json.dumps(report)
+
+    def test_exact_edited_grid_passes_despite_raw_pqtz_timing_errors(self):
+        rows = [(3, 12000, 125), (4, 12000, 625)]
+        self.dat.write_bytes(analysis_file(shifted(rows, 414)))
+        self.ext.write_bytes(analysis_file(mirror(0x01000002, [99, 123], rows)))
+        generated = (np.array([3, 4]), np.array([12000, 12000]), np.array([539099, 1039123]))
+        report = {}
+        with patch.object(verify_exact, "generated_grid", return_value=generated):
+            self.assertTrue(verify_exact.compare("test", self.folder, "model8", 60, report=report))
+        self.assertEqual(report["timing_mismatches"], 0)
+        self.assertEqual(report["raw_pqtz_timing_mismatches"], 2)
+        self.assertEqual(report["raw_pqtz_last_delta_ms"], 414)
+        self.assertFalse(report["raw_pqtz_grid_match"])
+
+    def test_raw_pqtz_match_requires_count_bars_and_tempo(self):
+        self.dat.write_bytes(analysis_file(dat_grid([(3, 12000, 125), (4, 12000, 625)])))
+        for bars, tempos, times in (([], [], []), ([3], [12000], [125000]),
+                                   ([3, 4, 1], [12000] * 3, [125000, 625000, 1125000]),
+                                   ([3, 1], [12000] * 2, [125000, 625000]),
+                                   ([3, 4], [12000, 12001], [125000, 625000])):
+            with self.subTest(bars=bars, tempos=tempos):
+                generated = tuple(np.array(a, dtype=np.int64) for a in (bars, tempos, times))
+                report = {}
+                with patch.object(verify_exact, "generated_grid", return_value=generated):
+                    self.assertFalse(verify_exact.compare("test", self.folder, "model8", 60, True,
+                                                          report=report))
+                self.assertEqual(report["raw_pqtz_timing_mismatches"], 0)
+                self.assertEqual(report["raw_pqtz_max_abs_delta_ms"], 0 if times else None)
+                self.assertFalse(report["raw_pqtz_grid_match"])
+
     def test_analysis_clocks(self):
         self.assertEqual([writer.analysis_rate(s) for s in (44100, 48000, 88200, 96000)],
                          [44100, 48000, 44100, 48000])

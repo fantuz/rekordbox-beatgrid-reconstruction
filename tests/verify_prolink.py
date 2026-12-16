@@ -47,13 +47,16 @@ class ProlinkComparison(unittest.TestCase):
         subprocess.run(["rustc", "--edition=2021", str(Path(__file__).with_name("prolink_probe.rs")),
                         "--extern", f"analysis={library}", "-o", str(cls.encoder)], check=True)
 
-    def compare(self, q, p):
+    def compare(self, q, p, *, elapsed_ms=None):
         dat, ext = self.folder / "ANLZ.DAT", self.folder / "ANLZ.EXT"
         dat.write_bytes(analysis_file(q))
         ext.write_bytes(analysis_file(p))
         grid = read_grid(dat, ext)
         header = struct.unpack_from(">I", q, 4)[0]
-        reply = subprocess.run([str(self.encoder)], input=q[header:], stdout=subprocess.PIPE,
+        command = [str(self.encoder)]
+        if elapsed_ms is not None:
+            command.append(str(elapsed_ms))
+        reply = subprocess.run(command, input=q[header:], stdout=subprocess.PIPE,
                                check=True, timeout=10).stdout
         check_blob(reply, grid)
         return grid, reply
@@ -83,6 +86,20 @@ class ProlinkComparison(unittest.TestCase):
                     self.assertEqual(grid.time_us[0], (100 + shift) * 1000 + fraction)
                     self.assertEqual(grid.has_preroll, shift < 0)
                     self.assertEqual(blob, baseline)
+
+    def test_elapsed_counter_saturates_without_changing_grid_records(self):
+        rows = [(4, 12800, 100), (1, 12000, 569), (2, 10000, 1069)]
+        q = bytearray(dat_grid(rows))
+        struct.pack_into(">h", q, 18, -166)
+        p = mirror(0x01000002, [999, 0, 123], rows)
+        _, baseline = self.compare(q, p)
+        # Starting at 0x06000000, 40 ticks/ms first exceeds u32 at 104857600 ms.
+        for elapsed_ms, expected in ((0, 0x06000000), (1250, 0x06000000 + 50000),
+                                     (104857599, 0xFFFFFFD8), (104857600, 0xFFFFFFFF),
+                                     (104857601, 0xFFFFFFFF), (2**64 - 1, 0xFFFFFFFF)):
+            with self.subTest(elapsed_ms=elapsed_ms):
+                _, reply = self.compare(q, p, elapsed_ms=elapsed_ms)
+                self.assertEqual(reply, baseline[:16] + struct.pack("<I", expected) + baseline[20:])
 
     def test_malformed_and_shifted_replies_fail(self):
         rows = [(3, 12000, 100), (4, 12000, 600)]

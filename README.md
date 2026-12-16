@@ -23,12 +23,12 @@ automatic beat-grid analysis.
 
 ## Downloads
 
-| Download v0.1.0 | Getting started |
+| Download v0.1.1 | Getting started |
 | --- | --- |
-| **[Beatgrid Studio ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.0/beatgrid-studio-v0.1.0.zip)** | Extract the ZIP and open `index.html` in your browser. Choose **120 → 100 demo** and press **Play**. |
-| **[Python detector and models ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.0/beatgrid-python-v0.1.0.zip)** | For neural beat and downbeat detection, follow the [setup instructions](#usage). Requires Python 3.11+, FFmpeg and ffprobe. |
+| **[Beatgrid Studio ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.1/beatgrid-studio-v0.1.1.zip)** | Extract the ZIP and open `index.html` in your browser. Choose **120 → 100 demo** and press **Play**. |
+| **[Python detector and models ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.1/beatgrid-python-v0.1.1.zip)** | For neural beat and downbeat detection, follow the [setup instructions](#usage). Requires Python 3.11+, FFmpeg and ffprobe. |
 
-[Latest release](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest) · [v0.1.0 checksums](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.0/SHA256SUMS) · [Model license](models/LICENSE-CC-BY-NC-SA-4.0.txt)
+[Latest release](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest) · [v0.1.1 checksums](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.1/SHA256SUMS) · [Model license](models/LICENSE-CC-BY-NC-SA-4.0.txt)
 
 ## How it works
 
@@ -320,11 +320,17 @@ and millisecond. A populated fractional table still requires microsecond
 agreement. The desktop companion handling draws on observations from recordbox.
 [Reference-file instructions](tests/reference/README.md) · [recordbox grid-edit findings](https://github.com/fantuz/recordbox/blob/60e934e8b8a605b1fa2dff818d6439e5e20cae7f/docs/LIBRARY-SYNC.md)
 
+The separate [Recordbox comparison](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/compare-recordbox.yml)
+tests the detector against [Recordbox v0.11.3](https://github.com/fantuz/recordbox/releases/tag/v0.11.3).
+It runs short controls and ten drum programs. The results measure beat
+timing and bar position separately. A passing run can still contain
+downbeat errors.
+
 ### Compare saved grids with Prolink
 
-The Linux job also compiles the [Prolink encoder](https://github.com/fantuz/prolink/blob/23dbd855a83acf71ad25bce1ff748dfb41c08940/crates/prolink-proto/src/analysis.rs)
+The Linux job also compiles the [Prolink v0.8.3 encoder](https://github.com/fantuz/prolink/blob/7e21f9740fb5c97f5bfb88fa4d57ce8890a04b04/crates/prolink-proto/src/analysis.rs)
 with `rustc`. To run this comparison locally, use a trusted Prolink checkout
-at `23dbd855a83acf71ad25bce1ff748dfb41c08940` and run
+at `7e21f9740fb5c97f5bfb88fa4d57ce8890a04b04` and run
 `python tests/verify_prolink.py ../prolink`. No device or audio is required.
 
 | Context | Timing for the same beat |
@@ -347,6 +353,8 @@ With [local reference files](tests/reference/README.md), run
 `python tests/verify_exact.py --report comparison.json`. The
 `raw_pqtz_grid_match` field checks the generated grid against the raw DAT
 records. A match here alongside a playback mismatch can flag a saved edit.
+The optional `bar_origin_beat` field identifies the original beat marked
+**Set 1.1**, counting from one even when the grid starts before playback.
 The pass criteria still use the effective time at the available precision.
 
 This tests the current software transform. Confirming how a deck handles

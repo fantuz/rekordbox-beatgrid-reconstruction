@@ -115,7 +115,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: fantuz/prolink
-          ref: 23dbd855a83acf71ad25bce1ff748dfb41c08940 # fantuz/prolink#63
+          ref: 7e21f9740fb5c97f5bfb88fa4d57ce8890a04b04 # fantuz/prolink v0.8.3
           persist-credentials: false
           path: prolink-reference
           sparse-checkout: crates/prolink-proto/src/analysis.rs

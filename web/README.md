@@ -1,6 +1,6 @@
 # Beatgrid Studio
 
-**[Download Studio v0.1.0](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.0/beatgrid-studio-v0.1.0.zip)** · [Latest release](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest)
+**[Download Studio v0.1.1](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.1/beatgrid-studio-v0.1.1.zip)** · [Latest release](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest)
 
 Extract the ZIP and open `index.html` in a modern browser. Select **120 → 100 demo** and press **Play**. Playback, analysis and export run on the device. The page embeds its WebAssembly module and requires no web server, network requests, microphone or account.
 

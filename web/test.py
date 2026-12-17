@@ -63,6 +63,7 @@ def main():
                     tempos=[[8, 120], [-8, 100 if name == "step" else 120]],
                 ))
         subprocess.run(["node", str(WEB / "test.cjs")], input=json.dumps(cases), text=True, check=True)
+        subprocess.run(["node", str(WEB / "test-pulse.cjs"), str(module)], check=True)
         if args.browser:
             from detect import constant_grid
 

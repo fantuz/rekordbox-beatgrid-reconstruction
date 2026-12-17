@@ -41,8 +41,11 @@ labels and JSON exports always use the original grid.
 
 Each block covers one of up to 16 nearby intervals. The two percentages show
 how often a bass attack clearly favors A or B on the first audio channel.
-The [Rust scorer](pulse.rs) compares changes in low-frequency energy around
-each candidate and requires a 2.25× advantage. Ties and silence support neither
+The [Rust scorer](pulse.rs) checks for an increase in low-frequency energy.
+If both positions have bass, it looks for a falling pitch during the first
+64 ms, a common feature of a kick. If neither stands out this way and a note
+is sustained, the interval gets no vote. Otherwise a 2.25× advantage in
+energy rise wins. Ties and silence support neither
 side, so the percentages can sum to less than 100%. Incomplete audio windows
 and gaps are excluded. Scores need eight complete intervals and four with
 bass attacks. Strong support starts at 75%. A weaker preference requires at
@@ -51,6 +54,12 @@ least 50% with a lead of 25 percentage points.
 These are local evidence counts. Even 100% can follow a deliberate offbeat
 bass line. Check by ear before moving the grid. Neither score identifies
 beat one, verifies the tempo octave or measures millisecond alignment.
+
+The Studio test runs 512 deterministic loops through the packaged WebAssembly
+module at four sample rates. It swaps the kick between A and B, includes
+louder sustained offbeats and reverses the relative lengths of the two sounds.
+It checks both wrong choices and how often the scorer withholds a choice.
+Pitched bass lines can still resemble kicks. Listen before making edits.
 Marker-only and streamed tracks allow click preview without audio scores.
 
 ### Compare beat sources

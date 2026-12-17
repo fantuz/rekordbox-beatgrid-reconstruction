@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: fantuz/recordbox
-          ref: 3ffa655eccf92bf82b2e50d3ba5e957502c89984 # fantuz/recordbox#239 with PROLINK v0.8.3
+          ref: 6a35068e31a229a6b1acbe3c7ea73bde6efe5f81 # fantuz/recordbox#241
           path: rb-reference
           persist-credentials: false
           sparse-checkout: |
@@ -50,10 +50,21 @@ jobs:
         env:
           SUITE: ${{ matrix.suite }}
         run: python tests/recordbox/compare.py rb-reference --suite "$SUITE"
+      - name: Check Classic agreements and timing controls
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          python tests/recordbox/test_classic_review.py
+          python tests/recordbox/classic_review.py grid-comparison.json > classic-review.json
+          if [[ "$SUITE" != short ]]; then
+            python tests/recordbox/check_midpoints.py rb-reference grid-comparison.json
+          fi
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: grid-comparison-${{ matrix.suite }}
-          path: grid-comparison.json
+          path: |
+            grid-comparison.json
+            classic-review.json
           if-no-files-found: error
           retention-days: 14

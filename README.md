@@ -369,7 +369,12 @@ agreement. The desktop companion handling draws on observations from recordbox.
 [Reference-file instructions](tests/reference/README.md) · [recordbox grid-edit findings](https://github.com/fantuz/recordbox/blob/60e934e8b8a605b1fa2dff818d6439e5e20cae7f/docs/LIBRARY-SYNC.md)
 
 The separate [Recordbox comparison](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/compare-recordbox.yml)
-tests the detector against [Recordbox after #239](https://github.com/fantuz/recordbox/tree/3ffa655eccf92bf82b2e50d3ba5e957502c89984).
+tests the detector against [Recordbox after #241](https://github.com/fantuz/recordbox/tree/6a35068e31a229a6b1acbe3c7ea73bde6efe5f81).
+The [Classic report](tests/recordbox/CLASSIC.md) compares both pulse positions
+with an independent estimate. A [release comparison](tests/recordbox/RELEASES.md)
+checks Auto grids against five releases and measures the Recordbox timing preview.
+The optional [human performance test](tests/recordbox/GROOVE.md) compares
+grid positions with played kicks and the drummer’s click.
 It runs short controls and ten drum programs. The results measure beat
 timing and bar position separately. A passing run can still contain
 downbeat errors. Each comparison JSON keeps the original `results`, the

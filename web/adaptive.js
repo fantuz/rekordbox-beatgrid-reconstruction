@@ -4,6 +4,27 @@ function tempoEngine(wasm) {
   const put = values => new Float64Array(wasm.memory.buffer, wasm.input(), values.length).set(values);
   const take = length => new Float64Array(wasm.memory.buffer, wasm.output(), length);
   return {
+    compare(channel, rate, times) {
+      if (!Number.isInteger(rate) || rate < 8000 || rate > 192000 || times.length < 2 ||
+          times.length > 17 || times.some((v,i)=>!Number.isFinite(v) || v < 0 || (i && v <= times[i-1])))
+        throw Error('Unsupported pulse window');
+      put(times);
+      const radius = 32 * Math.round(rate/500), size = 2 * radius;
+      const packed = new Float32Array(wasm.memory.buffer, wasm.input()+17*8, 2*(times.length-1)*size);
+      for (let i=0; i<times.length-1; ++i) {
+        for (const j of [0,1]) {
+          const t = times[i] + j * (times[i+1]-times[i]) * .5;
+          const start = Math.round(rate*t)-radius, offset = (2*i+j)*size;
+          if (start < 0 || start+size > channel.length) packed.fill(NaN, offset, offset+size);
+          else packed.set(channel.subarray(start, start+size), offset);
+        }
+      }
+      const length = wasm.compare_pulses(rate, times.length);
+      if (!length) throw Error('Pulse comparison unavailable');
+      const [a,b,valid,active,percentA,percentB,preferred,ready,...votes] = take(24);
+      const verdict = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, wasm.output()+24*8, length));
+      return {a,b,valid,active,percentA,percentB,preferred,ready:!!ready,verdict,votes};
+    },
     pulse(channel, rate) {
       if (rate < 8000 || rate > 192000 || channel.length > 8 * rate) throw Error('Unsupported analysis window');
       new Float32Array(wasm.memory.buffer, wasm.input(), channel.length).set(channel);

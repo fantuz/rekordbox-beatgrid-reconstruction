@@ -52,9 +52,36 @@ async function run() {
   const input = JSON.parse(fs.readFileSync(0,'utf8'));
   const bytes = fs.readFileSync(input.wasm);
   const engine = tempoEngine(new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports);
+  for(const rate of [8000,24000,44100,48000,192000]){
+    const times = Array.from({length:17},(_,i)=>.25+i/2);
+    const pcm = new Float32Array(9*rate);
+    const fill = offset=>{
+      for(const t of times)for(let j=0;j<rate/20;++j)
+        pcm[Math.round((t+offset)*rate)+j]=.6*Math.sin(400*j/rate);
+    };
+    assert.equal(engine.compare(pcm,rate,times).ready,false);
+    fill(.25);
+    const b=engine.compare(pcm,rate,times);
+    assert.deepEqual([b.verdict,b.percentA,b.percentB,b.active,b.valid],['Strong support for B',0,100,16,16]);
+    assert.equal(engine.compare(pcm,rate,times.slice(0,8)).ready,false);
+    fill(0);
+    const tie=engine.compare(pcm,rate,times);
+    assert.deepEqual([tie.verdict,tie.a,tie.b,tie.preferred],['No clear preference',0,0,0]);
+    pcm.fill(0);fill(0);
+    const a=engine.compare(pcm,rate,times);
+    assert.deepEqual([a.preferred,a.percentA,a.percentB,a.votes.length],[1,100,0,16]);
+    assert.equal(engine.compare(pcm,rate,[0,.5,1.5,2]).valid,1);
+    assert.equal(engine.compare(pcm.subarray(0,rate),rate,times).valid,1);
+    assert.equal(b.votes[0],2); // later calls cannot mutate the earlier snapshot
+    assert.throws(()=>engine.compare(pcm,rate,[1,1]));
+    assert.throws(()=>engine.compare(pcm,rate,times.concat([10])));
+  }
   for (const test of input.scans) {
     const raw = fs.readFileSync(test.file);
     const channel = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);
+    const evidence=engine.compare(channel,test.rate,test.targets.slice(0,17).map(([sample])=>sample/test.rate));
+    assert.equal(evidence.percentA,100);
+    assert.equal(evidence.preferred,1);
     const pulse = engine.pulse(channel.subarray(0, test.rate * 8), test.rate);
     for (const key of ['period', 'first', 'strength']) {
       assert.ok(Math.abs(pulse[key] - test.pulse[key]) < .00001, key+' '+pulse[key]+' vs '+test.pulse[key]);

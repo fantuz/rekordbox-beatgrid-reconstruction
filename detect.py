@@ -25,6 +25,7 @@ import focus
 import hmm
 import timeline
 from phase_bars import refine_bars
+from pulse_phase import refine_pulses
 import writer
 from features import HOP, SAMPLE_RATE, load_filterbanks, features
 from network import activations
@@ -168,9 +169,10 @@ def constant_grid(beats: np.ndarray, duration: float,
 
 
 def analyze_file(path, model=None, chunk_seconds=60., seconds=0., mode="legacy",
-                 grid_unit=None, include_grid=True, timebase="decoder", *, bar_phase=False):
-    if bar_phase and not include_grid:
-        raise ValueError("bar refinement requires grid output")
+                 grid_unit=None, include_grid=True, timebase="decoder", *,
+                 bar_phase=False, pulse_phase=False):
+    if (bar_phase or pulse_phase) and not include_grid:
+        raise ValueError("refinement requires grid output")
     if not np.isfinite(seconds) or seconds < 0:
         raise ValueError("seconds must be finite and nonnegative")
     if not np.isfinite(chunk_seconds):
@@ -200,6 +202,9 @@ def analyze_file(path, model=None, chunk_seconds=60., seconds=0., mode="legacy",
             beats, grid, info = adaptive.dynamic(signal, rate, detect, model, grid_unit)
         else:
             beats, grid, info = focus.normal(signal, rate, detect, model, grid_unit)
+        if pulse_phase:
+            grid, pulses = refine_pulses(signal, rate, grid)
+            info = {**info, "pulse_phase": pulses}
         if bar_phase:
             grid, vote = refine_bars(signal, rate, grid)
             info = {**info, "bar_phase": vote}
@@ -226,6 +231,8 @@ def main() -> None:
                         help="also emit the fitted grid")
     parser.add_argument("--refine-bars", action="store_true",
                         help="experimental: use recurring accents to label a fitted four-beat grid")
+    parser.add_argument("--refine-pulses", action="store_true",
+                        help="experimental: compare local pulse and tempo alternatives before bar voting")
     parser.add_argument("--mode", choices=("legacy", "normal", "auto", "dynamic"), default="legacy",
                         help="normal uses a focus window, dynamic preserves local tempo")
     parser.add_argument("--timeline", choices=("decoder", "rekordbox"), default="decoder",
@@ -233,11 +240,12 @@ def main() -> None:
     parser.add_argument("--grid-unit", type=int, choices=writer.GRID_UNITS, default=None,
                         help="integer samples per second for grid output")
     args = parser.parse_args()
-    if args.refine_bars and not args.grid:
-        parser.error("--refine-bars requires --grid")
+    if (args.refine_bars or args.refine_pulses) and not args.grid:
+        parser.error("use --grid with --refine-bars or --refine-pulses")
 
     result = analyze_file(args.audio, args.model, args.chunk_seconds, args.seconds,
-                          args.mode, args.grid_unit, args.grid, args.timeline, bar_phase=args.refine_bars)
+                          args.mode, args.grid_unit, args.grid, args.timeline,
+                          bar_phase=args.refine_bars, pulse_phase=args.refine_pulses)
     summary = {k: v for k, v in result.items() if k not in ("beats", "grid")}
     if "grid" in result:
         summary["grid"] = {k: v for k, v in result["grid"].items() if k != "beats"}

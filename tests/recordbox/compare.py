@@ -20,6 +20,7 @@ import adaptive
 import detect
 import focus
 from phase_bars import refine_bars
+from pulse_phase import refine_pulses
 from test_focus import pulses
 
 
@@ -108,6 +109,36 @@ def experiment(pcm, rate, rows):
     return dict(beats=beats, bar_phase=info)
 
 
+def pulse_experiment(pcm, rate, rows):
+    """Run the opt-in passes on a copy of either engine's finite grid."""
+    grid = {"beats": [dict(us=u, bar=b, bpm=t) for u, b, t in rows], "unit": rate}
+    candidate, info = refine_pulses(pcm, rate, grid)
+    timed = [(r["us"], r["bar"], r["bpm"]) for r in candidate["beats"]]
+    return dict(pulse_phase=info, **experiment(pcm, rate, timed))
+
+
+def score_program(ref, rows, hats):
+    value = score(ref, rows)
+    if hats:
+        # The shortest kick-to-hat interval here is 172 ms. The
+        # 50 ms windows cannot credit a beat as both kick and hat.
+        value.update(hats=len(hats), hats5=len(match(hats, rows, 5000)),
+                     hats50=len(match(hats, rows, 50000)))
+    return value
+
+
+def check_pulse(name, engine, candidate, baseline):
+    """Use programmed labels only after inference. Keep bar errors visible."""
+    result = candidate["score"]
+    program = name.split("-", 1)[0]
+    if program in ("rb1", "rb2", "rb8", "rb7") or (program == "rb4" and engine == "py-dynamic"):
+        if result["missing5"] or result["extra5"] or result["hats50"]:
+            raise ValueError(f"{name} {engine}: missed a kick or counted an extra pulse")
+    if program in ("rb4", "rb5", "rb6") or name in FRACTIONAL | {"step", "rest", "steady"}:
+        if candidate["beats"] != baseline["beats"]:
+            raise ValueError(f"{name} {engine}: pulse pass changed a control grid")
+
+
 def measured(fn, repeat):
     elapsed = []
     for _ in range(repeat):
@@ -158,13 +189,7 @@ def run(probe, work, repeat, test_guard, fixtures, timeout):
         for engine, value in results.items():
             if value["beats"] is None:
                 continue
-            value["score"] = score(ref, value["beats"])
-            if hats:
-                # The shortest kick-to-hat interval here is 172 ms. The
-                # 50 ms windows cannot credit a beat as both kick and hat.
-                value["score"]["hats"] = len(hats)
-                value["score"]["hats5"] = len(match(hats, value["beats"], 5000))
-                value["score"]["hats50"] = len(match(hats, value["beats"], 50000))
+            value["score"] = score_program(ref, value["beats"], hats)
             print("first-4", name, engine, value["beats"][:4])
             print(name, engine, value["path"], value["median_ms"], value["score"], flush=True)
         # Keep both denominators, even if one implementation adds or drops beats.
@@ -192,13 +217,29 @@ def run(probe, work, repeat, test_guard, fixtures, timeout):
                                                for a, b in zip(ref, rows)):
                     raise ValueError(f"{name} {key}: beat time or bar differs from the programmed cycle")
             candidates[key] = candidate
+        pulse_candidates = {}
+        for key, value in results.items():
+            if value["beats"] is None:
+                continue
+            trial = pulse_experiment(pcm, rate, value["beats"])
+            trial["score"] = score_program(ref, trial["beats"], hats)
+            print(name, key, "pulse and bar votes", trial["pulse_phase"]["segments"],
+                  trial["score"], flush=True)
+            if key in candidates:
+                check_pulse(name, key, trial, candidates[key])
+            pulse_candidates[key] = trial
         for setting, pair in direct.items():
             if "python" in pair:
                 row = candidates["py-" + pair["python"]]["beats"]
                 original = results["rb-" + setting]["beats"]
                 pair["refined"] = {"rb_to_py": score(original, row), "py_to_rb": score(row, original)}
+                combined = pulse_candidates["py-" + pair["python"]]["beats"]
+                transferred = pulse_candidates["rb-" + setting]["beats"]
+                pair["pulse"] = {"rb_to_py": score(original, combined), "py_to_rb": score(combined, original)}
+                pair["transfer"] = {"rb_to_py": score(transferred, combined),
+                                    "py_to_rb": score(combined, transferred)}
         cases[name] = dict(rate=rate, duration=seconds, reference=ref, results=results, direct=direct,
-                           candidates=candidates,
+                           candidates=candidates, pulse_candidates=pulse_candidates,
                            hat_times_us=[t for (t,) in hats])
     return cases
 

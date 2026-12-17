@@ -75,7 +75,9 @@ class DetectCliTests(unittest.TestCase):
         np.testing.assert_allclose(np.diff(microseconds), 500000, atol=1000, rtol=0)
 
         trial = self.analyze(source.name, "--model", "model7", "--seconds", "8",
-                             "--chunk-seconds", "2", "--refine-bars")
+                             "--chunk-seconds", "2", "--refine-bars", "--refine-pulses")
+        self.assertNotIn("pulse_phase", result["analysis"])
+        self.assertFalse(trial["analysis"]["pulse_phase"]["changed"])
         self.assertNotIn("bar_phase", result["analysis"])
         self.assertIn("bar_phase", trial["analysis"])
         self.assertEqual(trial["beats"], result["beats"])

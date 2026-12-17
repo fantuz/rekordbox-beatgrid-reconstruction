@@ -29,15 +29,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: fantuz/recordbox
-          ref: 7087039f06e957596fff456ac2f9ba4e723442ad # fantuz/recordbox#241
+          ref: 30209975a616060df3c14e61129848af31b66147 # fantuz/recordbox#242
           path: rb-reference
           persist-credentials: false
           sparse-checkout: |
             app/src/analysis
             app/src/analysis.rs
             app/src/model.rs
+            app/src/ui_player2/pulse.rs
             app/Cargo.lock
           sparse-checkout-cone-mode: false
+      - name: Check the shared scorer at the pinned revision
+        run: cmp web/pulse.rs rb-reference/app/src/ui_player2/pulse.rs
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'

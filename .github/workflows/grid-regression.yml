@@ -71,7 +71,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: fantuz/recordbox
-          ref: ${{ github.repository == 'fantuz/recordbox' && github.sha || '6a35068e31a229a6b1acbe3c7ea73bde6efe5f81' }}
+          ref: ${{ github.repository == 'fantuz/recordbox' && github.sha || '7087039f06e957596fff456ac2f9ba4e723442ad' }}
           path: current-rb
           persist-credentials: false
           sparse-checkout: |

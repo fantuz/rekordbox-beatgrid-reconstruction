@@ -369,7 +369,7 @@ agreement. The desktop companion handling draws on observations from recordbox.
 [Reference-file instructions](tests/reference/README.md) · [recordbox grid-edit findings](https://github.com/fantuz/recordbox/blob/60e934e8b8a605b1fa2dff818d6439e5e20cae7f/docs/LIBRARY-SYNC.md)
 
 The separate [Recordbox comparison](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/compare-recordbox.yml)
-tests the detector against [Recordbox after #241](https://github.com/fantuz/recordbox/tree/6a35068e31a229a6b1acbe3c7ea73bde6efe5f81).
+tests the detector against [Recordbox after #241](https://github.com/fantuz/recordbox/tree/7087039f06e957596fff456ac2f9ba4e723442ad).
 The [Classic report](tests/recordbox/CLASSIC.md) compares both pulse positions
 with an independent estimate. A [release comparison](tests/recordbox/RELEASES.md)
 checks Auto grids against five releases and measures the Recordbox timing preview.

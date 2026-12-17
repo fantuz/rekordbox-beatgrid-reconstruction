@@ -29,6 +29,32 @@ Open `web/dist/index.html`. The checked-in `studio.html` is a template. The buil
 
 ## Compare estimates
 
+### Compare two pulse positions
+
+Use a build from `main` for **Pulse confidence**. The v0.1.1 ZIP predates this
+feature. Play the **120 → 100 demo** and switch the click between **A · Current
+grid** and **B · Half-beat later**. B uses the midpoint of each adjacent pair
+of beats. Look for dashed aqua markers at +250 ms in the first section and
++300 ms after the change. A stays numbered. Only the click and overlay change.
+Switching sources or editing the grid resets the preview to A. Loops, bar
+labels and JSON exports always use the original grid.
+
+Each block covers one of up to 16 nearby intervals. The two percentages show
+how often a bass attack clearly favors A or B on the first audio channel.
+The [Rust scorer](pulse.rs) compares changes in low-frequency energy around
+each candidate and requires a 2.25× advantage. Ties and silence support neither
+side, so the percentages can sum to less than 100%. Incomplete audio windows
+and gaps are excluded. Scores need eight complete intervals and four with
+bass attacks. Strong support starts at 75%. A weaker preference requires at
+least 50% with a lead of 25 percentage points.
+
+These are local evidence counts. Even 100% can follow a deliberate offbeat
+bass line. Check by ear before moving the grid. Neither score identifies
+beat one, verifies the tempo octave or measures millisecond alignment.
+Marker-only and streamed tracks allow click preview without audio scores.
+
+### Compare beat sources
+
 1. Choose **120 → 100 demo**. The 32-second loop has 58 synthetic attacks. The graph drops from 120 BPM to 100 BPM around 16 seconds. Click either side of the curve and check the green local BPM value.
 2. Play with the click. Switch **Beat source** between **Local grid** and **Adaptive grid** to compare constant and changing tempo. Manual tempo and anchor changes belong to Local grid.
 3. Choose **Audio** and **Analyse tempo** to try your own track. The scan uses the first channel of a browser-decoded track from eight seconds to 15 minutes, up to 80 MiB and 192 kHz. Larger tracks retain local streaming, manual grids and JSON import.

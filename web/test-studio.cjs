@@ -39,15 +39,44 @@ async function run() {
     assert.equal(demo.analysis.recommendation, 'dynamic');
     assert.equal(demo.grid.beats[8].bpm, 12000);
     assert.equal(demo.grid.beats.at(-8).bpm, 10000);
+    await page.waitForFunction(()=>document.querySelector('#scoreA').textContent==='100%');
+    assert.equal(await page.textContent('#scoreB'),'0%');
+    assert.equal(await page.textContent('#pulseOffset'),'+250 ms');
+    await page.click('#pulseB');
+    assert.equal(await page.getAttribute('#pulseB','aria-pressed'),'true');
+    assert.deepEqual(await save(),demo);
+    await page.evaluate(()=>seek(23));
+    assert.equal(await page.textContent('#pulseOffset'),'+300 ms');
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await page.click('[data-beats="2"]');
+    await page.click('#play');
+    await page.waitForFunction(()=>ticks.length>0);
+    await page.click('#pulseA');
+    await page.click('#play');
+    assert.deepEqual(await save(),demo);
+    // Force A onto the offbeats while leaving the underlying audio alone.
+    await page.selectOption('#mode','local');
+    await page.evaluate(()=>{anchor=.5;seek(4);rebuild()});
+    assert.equal(await page.textContent('#scoreB'),'100%');
+    assert.equal(await page.textContent('#scoreA'),'0%');
+    await page.click('#pulseB');
+    await page.click('#reset');
+    assert.equal(await page.getAttribute('#pulseA','aria-pressed'),'true');
+    assert.equal(await page.textContent('#scoreA'),'100%');
 
     await page.setInputFiles('#json', {
       name: 'python-grid.json', mimeType: 'application/json', buffer: Buffer.from(input),
     });
     await page.waitForFunction(() => document.querySelector('#mode').value === 'beats');
     const detected = await save();
+    assert.equal(await page.textContent('#scoreA'),'—');
+    assert.equal(await page.textContent('#scoreB'),'—');
+    await page.click('#pulseB');
+    assert.deepEqual(await save(),detected);
     assert.deepEqual(detected.beats, fixture.beats.map(([t, bar]) => [Math.round(t * 1e6) / 1e6, bar]));
     await page.selectOption('#mode', 'grid');
     const fitted = await save();
+    assert.equal(await page.getAttribute('#pulseA','aria-pressed'),'true');
     assert.equal(fitted.grid.count, fixture.grid.count);
     assert.deepEqual(fitted.grid.beats, fixture.grid.beats);
     assert.deepEqual(errors, []);

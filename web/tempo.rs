@@ -2,6 +2,8 @@
 //! module. The host owns one instance per scan, with no imports or allocator.
 #![no_std]
 
+mod pulse;
+
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
     core::arch::wasm32::unreachable()
@@ -29,6 +31,47 @@ pub extern "C" fn input() -> *mut f64 {
 #[no_mangle]
 pub extern "C" fn output() -> *mut f64 {
     (&raw mut OUTPUT).cast()
+}
+
+// The browser supplies only the paired 128 ms snippets, even on long tracks.
+// Layout: 17 f64 timestamps, then 32 f32 snippets, unused slots ignored.
+// An incomplete snippet is marked with NaN and cannot earn a vote.
+#[no_mangle]
+pub extern "C" fn compare_pulses(rate: usize, count: usize) -> usize {
+    if !(8000..=192000).contains(&rate) || !(2..=pulse::LIMIT + 1).contains(&count) {
+        return 0;
+    }
+    let header = pulse::LIMIT + 1;
+    let size = 2 * pulse::radius(rate);
+    let floats = 2 * (count - 1) * size;
+    if floats > (CAP - header) * 2 {
+        return 0;
+    }
+    // SAFETY: checked, disjoint regions of the single-threaded host buffers.
+    // All inputs have been written before entry. No JS callbacks during scoring.
+    let times = unsafe { core::slice::from_raw_parts(input(), count) };
+    let pcm = unsafe { core::slice::from_raw_parts(input().add(header).cast::<f32>(), floats) };
+    let summary = pulse::evaluate(times, |i, _| {
+        pulse::attack(&pcm[i * size..(i + 1) * size], 1, rate)
+    });
+    let out = unsafe { core::slice::from_raw_parts_mut(output(), 8 + pulse::LIMIT) };
+    out[..8].copy_from_slice(&[
+        summary.a as f64,
+        summary.b as f64,
+        summary.valid as f64,
+        summary.active as f64,
+        summary.percent(summary.a) as f64,
+        summary.percent(summary.b) as f64,
+        summary.preferred().unwrap_or(0) as f64,
+        u8::from(summary.confident()) as f64,
+    ]);
+    for (slot, vote) in out[8..].iter_mut().zip(summary.votes) {
+        *slot = f64::from(vote);
+    }
+    let text = summary.verdict().as_bytes();
+    // SAFETY: the short static verdict fits in the remaining output buffer.
+    unsafe { core::ptr::copy_nonoverlapping(text.as_ptr(), output().add(24).cast(), text.len()) };
+    text.len()
 }
 
 fn median(x: &mut [f64]) -> f64 {

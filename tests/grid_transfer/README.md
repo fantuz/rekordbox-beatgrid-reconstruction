@@ -23,6 +23,26 @@ The replay checks the generator clock, duration and every kick and hat position 
 
 ## What to measure
 
+### Opt-in pulse and bar passes
+
+Use a fresh matching pair of native comparison JSON files from the same
+run of [Recordbox grid comparison](../../.github/workflows/compare-recordbox.yml).
+Use the Recordbox revision pinned in that workflow for local reproduction.
+The historical artifacts above predate these passes.
+
+```sh
+python tests/grid_transfer/pulse_effects.py first.json second.json -o pulse-effects.md
+```
+
+The report recomputes one-to-one matches from emitted beats and reference
+events. It pairs the ten programs before and after both passes and reports
+kick F1, hi-hat matches, and bar labels on shared and recovered kicks.
+Recordbox trials run the Python passes on a copy of the Rust grid. The
+original results and both directions of agreement remain in the comparison
+JSON. All ten programs use one generator and informed development.
+
+### Earlier selection and timing experiment
+
 1. **Recordbox to Python.** Compare Python, Classic and Refined grids against the same low-frequency rises. Rank candidates by amplitude-weighted support within 55 ms. Keep Python if the best score is below 0.40 or its gain is below 0.08. These are exploratory thresholds. No reference labels enter the selector.
 2. **Python to Recordbox.** Apply the Rust port of [focus.transient](../../focus.py) to the explicit model and separately to the selected candidate. Each update must preserve beat count, order, bar positions and centi-BPM. An existing half-beat error lies outside this local search.
 3. **Separate the effects.** Inspect hits at 5 and 50 ms, unmatched output, hat matches, bar labels and local tempo. Pooled F1 is twice the total hits divided by the sum of emitted beats and targets. The paired report weights each program equally and includes a two-sided sign-flip test, Holm adjustment and whole-program resampling. All ten long programs use one generator.

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from grid_transfer import paired
+from grid_transfer import paired, pulse_effects
 from grid_transfer.selection import bass, peaks, select
 
 
@@ -36,6 +36,16 @@ class TestSelection(unittest.TestCase):
 
 
 class TestEffects(unittest.TestCase):
+    def test_new_pulse_reports_separate_hat_matches_from_bar_accuracy(self):
+        case = dict(reference=[[250000, 1, 12000], [750000, 2, 12000]],
+                    hat_times_us=[500000, 1000000])
+        before = pulse_effects.score(case, [[500000, 1, 12000], [1000000, 2, 12000]])
+        trial = pulse_effects.score(case, [[250004, 3, 12000], [750002, 4, 12000]])
+        self.assertEqual((before.hits5, before.hats50, before.bars), (0, 2, {}))
+        self.assertEqual((trial.hits5, trial.hats50, trial.bars), (2, 0, {0: False, 1: False}))
+        with self.assertRaises(ValueError):
+            pulse_effects.score(case, [[750000, 3, 12000], [250000, 4, 12000]])
+
     def test_half_and_double_pulse(self):
         perfect = paired.Score(100, 100, 100, 100, 100, 0)
         half = paired.Score(100, 50, 50, 50, 100, 0)

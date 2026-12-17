@@ -157,6 +157,31 @@ result. To compare against [local audio and ANLZ](tests/reference/README.md),
 run `python tests/verify_exact.py --mode auto --refine-bars --report accents-check.json`
 and compare with a separate report without the flag.
 
+### Check for a grid following hi-hats or the wrong tempo
+
+The Python source on `main` includes a second experiment for drum-led music.
+
+```sh
+python detect.py track.wav --mode dynamic --grid --refine-pulses --json pulse.json
+```
+
+This option checks the original pulses, local half-period shifts and half
+or double tempo. It looks for bass attacks, quieter bright subdivisions
+and an alternating backbeat in two consecutive eight-beat windows.
+Conflicting evidence or a discontinuous join leaves the grid alone.
+Inspect `analysis.pulse_phase` for votes and changed segments. Segment
+indices refer to the original grid, with an exclusive stop. A true
+`review_bars` flags a pulse correction whose bar positions need checking.
+
+The fitted `grid.beats` can change in time, count, tempo and bar labels.
+The top-level `beats` still holds the detector's observations. Add
+`--refine-bars` to vote on the resulting grid. Both flags also work with
+`tests/verify_exact.py`. Keep a separate baseline without either flag.
+
+These tests cannot decide the intended meter of syncopated music.
+A correctly timed pulse can still be two beats away from the intended
+downbeat. Both experiments are off by default pending matched music and ANLZ.
+
 ## Validation setup
 
 ```sh
@@ -347,7 +372,11 @@ The separate [Recordbox comparison](https://github.com/fantuz/rekordbox-beatgrid
 tests the detector against [Recordbox after #239](https://github.com/fantuz/recordbox/tree/3ffa655eccf92bf82b2e50d3ba5e957502c89984).
 It runs short controls and ten drum programs. The results measure beat
 timing and bar position separately. A passing run can still contain
-downbeat errors.
+downbeat errors. Each comparison JSON keeps the original `results`, the
+bar-only `candidates` and the combined `pulse_candidates` separate.
+Within `direct`, `pulse` compares unchanged Recordbox to the combined
+Python grid in both directions. `transfer` also applies the Python passes
+to a copy of Recordbox’s output. This is an offline transfer experiment.
 
 ### Compare saved grids with Prolink
 

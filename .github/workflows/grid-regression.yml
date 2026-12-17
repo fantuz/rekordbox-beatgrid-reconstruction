@@ -1,0 +1,167 @@
+name: Auto grid regression
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/grid-regression.yml'
+      - 'tests/recordbox/**'
+      - 'tests/grid_transfer/**'
+      - 'tests/test_focus.py'
+      - '*.py'
+      - 'models/**'
+      - 'web/**'
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Run all 22 programs
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      harness_ref:
+        description: Pinned Beatgrid commit providing the comparison harness
+        type: string
+        required: true
+      full:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: ${{ matrix.project }} / ${{ matrix.tag }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: beatgrid
+            tag: v0.1.0
+          - project: beatgrid
+            tag: v0.1.1
+          - project: recordbox
+            tag: v0.11.1
+          - project: recordbox
+            tag: v0.11.2
+          - project: recordbox
+            tag: v0.11.3
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: fantuz/rekordbox-beatgrid-reconstruction
+          ref: ${{ github.repository == 'fantuz/recordbox' && inputs.harness_ref || github.sha }}
+          path: beatgrid
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: fantuz/recordbox
+          ref: ${{ github.repository == 'fantuz/recordbox' && github.sha || '7087039f06e957596fff456ac2f9ba4e723442ad' }}
+          path: current-rb
+          persist-credentials: false
+          sparse-checkout: |
+            app/src/analysis
+            app/src/analysis.rs
+            app/src/model.rs
+            app/Cargo.lock
+          sparse-checkout-cone-mode: false
+      # The matrix selects a step. Only literal repositories and release commits
+      # can supply code to the baseline process, including on manual runs.
+      - name: Check out rekordbox-beatgrid-reconstruction v0.1.0
+        if: matrix.tag == 'v0.1.0'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: fantuz/rekordbox-beatgrid-reconstruction
+          ref: b7bbf789e4d2a50b76e740dae6c1ec732fa18fd9
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            /*.py
+            models
+          sparse-checkout-cone-mode: false
+      - name: Check out rekordbox-beatgrid-reconstruction v0.1.1
+        if: matrix.tag == 'v0.1.1'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: fantuz/rekordbox-beatgrid-reconstruction
+          ref: b584af6aae5a94b7829bb3785c21e976436eb4c8
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            /*.py
+            models
+          sparse-checkout-cone-mode: false
+      - name: Check out recordbox v0.11.1
+        if: matrix.tag == 'v0.11.1'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: fantuz/recordbox
+          ref: 120d2b56dc46b54d1c05349dd72927b28c3ae42f
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            app/src/analysis
+            app/src/analysis.rs
+            app/src/model.rs
+            app/Cargo.lock
+          sparse-checkout-cone-mode: false
+      - name: Check out recordbox v0.11.2
+        if: matrix.tag == 'v0.11.2'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: fantuz/recordbox
+          ref: b3e64432bfbf11666a582a750172231986478326
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            app/src/analysis
+            app/src/analysis.rs
+            app/src/model.rs
+            app/Cargo.lock
+          sparse-checkout-cone-mode: false
+      - name: Check out recordbox v0.11.3
+        if: matrix.tag == 'v0.11.3'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: fantuz/recordbox
+          ref: d1995af444015a364bfd87c95e2f43594e3f8a6a
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            app/src/analysis
+            app/src/analysis.rs
+            app/src/model.rs
+            app/Cargo.lock
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: 'python -m pip install --only-binary=:all: numpy==1.26.0'
+      - name: Compare Auto grids on identical audio
+        env:
+          PROJECT: ${{ matrix.project }}
+          TAG: ${{ matrix.tag }}
+          FULL: ${{ inputs.full }}
+        run: |
+          python beatgrid/tests/recordbox/test_release_gate.py
+          args=()
+          if [[ "$FULL" == true ]]; then args+=(--full); fi
+          python beatgrid/tests/recordbox/release_gate.py --project "$PROJECT" --tag "$TAG" \
+            --baseline baseline --recordbox current-rb "${args[@]}"
+      - name: Check the candidate Recordbox timing estimate
+        if: matrix.project == 'recordbox' && matrix.tag == 'v0.11.3'
+        run: |
+          python beatgrid/tests/recordbox/test_midpoints.py
+          python beatgrid/tests/recordbox/check_midpoints.py current-rb release-gate.json --release
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: auto-${{ matrix.project }}-${{ matrix.tag }}
+          path: release-gate.json
+          if-no-files-found: error
+          retention-days: 14

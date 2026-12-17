@@ -174,7 +174,10 @@ def run(probe, work, repeat, test_guard, fixtures, timeout):
             try:
                 results["rb-" + setting] = measured(lambda: rust_grid(probe, path, rate, setting, timeout=timeout), repeat)
             except subprocess.TimeoutExpired as exc:
-                route = (exc.stderr or b"").decode(errors="replace").splitlines()
+                stderr = exc.stderr or ""
+                if isinstance(stderr, bytes):
+                    stderr = stderr.decode(errors="replace")
+                route = stderr.splitlines()
                 print(f"::warning::{name} {setting}: exceeded {timeout} seconds, route {route}")
                 results["rb-" + setting] = dict(status="timeout", path=route, beats=None)
                 if not (test_guard and setting == "normal" and name.startswith("fractional-")

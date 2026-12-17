@@ -19,6 +19,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 import adaptive
 import detect
 import focus
+from phase_bars import refine_bars
 from test_focus import pulses
 
 
@@ -97,6 +98,16 @@ def score(ref, rows):
                 drift_us=diffs[-1] - diffs[0] if len(diffs) >= 2 else None)
 
 
+def experiment(pcm, rate, rows):
+    """Refine a copy of the generated list with no access to reference labels."""
+    grid = {"beats": [dict(us=u, bar=b, bpm=t) for u, b, t in rows], "unit": rate}
+    candidate, info = refine_bars(pcm, rate, grid)
+    beats = [(r["us"], r["bar"], r["bpm"]) for r in candidate["beats"]]
+    if [(u, t) for u, _, t in beats] != [(u, t) for u, _, t in rows]:
+        raise ValueError("bar refinement changed timing or tempo")
+    return dict(beats=beats, bar_phase=info)
+
+
 def measured(fn, repeat):
     elapsed = []
     for _ in range(repeat):
@@ -168,7 +179,26 @@ def run(probe, work, repeat, test_guard, fixtures, timeout):
             direct[setting] = {"python": counterpart, "rb_to_py": score(rb, py), "py_to_rb": score(py, rb)}
             for direction in ("rb_to_py", "py_to_rb"):
                 print(name, setting, direction, direct[setting][direction], flush=True)
+        # Keep the original estimator results and both comparison directions intact.
+        candidates = {}
+        for key in ("py-" + mode, "py-auto"):
+            candidate = experiment(pcm, rate, results[key]["beats"])
+            candidate["score"] = score(ref, candidate["beats"])
+            print(name, key, "bar vote", candidate["bar_phase"], candidate["score"], flush=True)
+            if name in FRACTIONAL | {"step", "rest"}:
+                # Match by index. A missing pickup must not silently renumber a later bar.
+                rows = candidate["beats"]
+                if len(rows) != len(ref) or any(abs(a[0] - b[0]) > 5000 or a[1] != b[1]
+                                               for a, b in zip(ref, rows)):
+                    raise ValueError(f"{name} {key}: beat time or bar differs from the programmed cycle")
+            candidates[key] = candidate
+        for setting, pair in direct.items():
+            if "python" in pair:
+                row = candidates["py-" + pair["python"]]["beats"]
+                original = results["rb-" + setting]["beats"]
+                pair["refined"] = {"rb_to_py": score(original, row), "py_to_rb": score(row, original)}
         cases[name] = dict(rate=rate, duration=seconds, reference=ref, results=results, direct=direct,
+                           candidates=candidates,
                            hat_times_us=[t for (t,) in hats])
     return cases
 

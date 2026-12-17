@@ -42,9 +42,9 @@ def recording(folder):
 
 
 def generated_grid(folder, model, chunk_seconds, unit=None, mode="legacy",
-                   timeline="decoder", report=None):
+                   timeline="decoder", report=None, *, bar_phase=False):
     result = detect.analyze_file(recording(folder), model, chunk_seconds,
-                                 mode=mode, grid_unit=unit, timebase=timeline)
+                                 mode=mode, grid_unit=unit, timebase=timeline, bar_phase=bar_phase)
     if report is not None:
         report.update(analysis=result["analysis"], model=result["model"],
                       grid_unit=result.get("grid", {}).get("unit", unit))
@@ -60,7 +60,7 @@ def generated_grid(folder, model, chunk_seconds, unit=None, mode="legacy",
 
 def compare(name: str, folder: Path, model: str, chunk_seconds: float,
             allow_millisecond: bool = False, *, grid_unit: int | None = None, mode: str = "legacy",
-            timeline: str = "decoder", report: dict | None = None) -> bool:
+            timeline: str = "decoder", report: dict | None = None, bar_phase: bool = False) -> bool:
     ref = read_grid(folder / "ANLZ.DAT", folder / "ANLZ.EXT")
     if report is not None:
         report.update(track=name, expected_count=len(ref.time_us), resolution_us=ref.resolution_us,
@@ -70,7 +70,8 @@ def compare(name: str, folder: Path, model: str, chunk_seconds: float,
     if not len(ref.time_us):
         print(f"{name}: empty reference grid, no beat timing to verify")
         return False
-    bars, bpms, actual_us = generated_grid(folder, model, chunk_seconds, grid_unit, mode, timeline, report)
+    bars, bpms, actual_us = generated_grid(folder, model, chunk_seconds, grid_unit, mode, timeline,
+                                           report, bar_phase=bar_phase)
     resolution = ref.resolution_us
     unit = "us" if resolution == 1 else "ms"
     print(f"\n{name}: expected {len(ref.time_us)} beats, generated {len(actual_us)}"
@@ -140,6 +141,7 @@ def main() -> None:
     parser.add_argument("--mode", choices=("legacy", "normal", "dynamic", "auto"), default="legacy")
     parser.add_argument("--timeline", choices=("decoder", "rekordbox"), default="decoder")
     parser.add_argument("--report", type=Path, help="write per-track JSON diagnostics even on a mismatch")
+    parser.add_argument("--refine-bars", action="store_true", help="evaluate the experimental accent vote")
     args = parser.parse_args()
 
     folders = []
@@ -171,7 +173,8 @@ def main() -> None:
         row = dict(track=f.name)
         try:
             row["passed"] = compare(f.name, f, args.model, args.chunk_seconds, args.allow_millisecond,
-                                    grid_unit=args.grid_unit, mode=args.mode, timeline=args.timeline, report=row)
+                                    grid_unit=args.grid_unit, mode=args.mode, timeline=args.timeline,
+                                    report=row, bar_phase=args.refine_bars)
         except (ValueError, OSError, subprocess.CalledProcessError) as err:
             print(f"{f.name}: {err}")
             row.update(passed=False, error=str(err))

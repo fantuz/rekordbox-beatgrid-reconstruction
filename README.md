@@ -134,6 +134,29 @@ The optional `--grid-unit` selects the output clock (11025, 12000, 44100 or
 reader distinguishes the signed playback shift from raw timestamps, verifies
 paired sections and reports preroll. [Reference diagnostics and public test pairs](tests/reference/README.md)
 
+### Check four-beat accents
+
+Use the Python source from `main` for this experiment. The v0.1.1 ZIP
+predates this option. When beat times sound right but the click accents
+the wrong beat, try
+
+```sh
+python detect.py track.wav --mode auto --grid --refine-bars --json accents.json
+```
+
+`--refine-bars` is experimental. It rotates the bar labels on the fitted
+grid only. Timestamps, local tempos, the number of beats and the original
+model observations stay unchanged. Check `analysis.bar_phase` for the vote
+and the number of changed labels. The vote starts over after a long gap.
+It requires a clear low-frequency accent on the same slot in at least three
+complete cycles and 75% of the cycles in that segment. A tie, too little
+evidence or a non-cyclic sequence leaves the segment alone.
+
+An accent can be a pickup or syncopation. Check by ear before using the
+result. To compare against [local audio and ANLZ](tests/reference/README.md),
+run `python tests/verify_exact.py --mode auto --refine-bars --report accents-check.json`
+and compare with a separate report without the flag.
+
 ## Validation setup
 
 ```sh
@@ -321,7 +344,7 @@ agreement. The desktop companion handling draws on observations from recordbox.
 [Reference-file instructions](tests/reference/README.md) · [recordbox grid-edit findings](https://github.com/fantuz/recordbox/blob/60e934e8b8a605b1fa2dff818d6439e5e20cae7f/docs/LIBRARY-SYNC.md)
 
 The separate [Recordbox comparison](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/compare-recordbox.yml)
-tests the detector against [Recordbox v0.11.3](https://github.com/fantuz/recordbox/releases/tag/v0.11.3).
+tests the detector against [Recordbox after #239](https://github.com/fantuz/recordbox/tree/3ffa655eccf92bf82b2e50d3ba5e957502c89984).
 It runs short controls and ten drum programs. The results measure beat
 timing and bar position separately. A passing run can still contain
 downbeat errors.

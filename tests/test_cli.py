@@ -74,6 +74,14 @@ class DetectCliTests(unittest.TestCase):
         self.assertAlmostEqual(grid["first"], microseconds[0] / 1_000_000)
         np.testing.assert_allclose(np.diff(microseconds), 500000, atol=1000, rtol=0)
 
+        trial = self.analyze(source.name, "--model", "model7", "--seconds", "8",
+                             "--chunk-seconds", "2", "--refine-bars")
+        self.assertNotIn("bar_phase", result["analysis"])
+        self.assertIn("bar_phase", trial["analysis"])
+        self.assertEqual(trial["beats"], result["beats"])
+        self.assertEqual([(row["us"], row["bpm"]) for row in trial["grid"]["beats"]],
+                         [(row["us"], row["bpm"]) for row in grid["beats"]])
+
     def test_silence_reports_empty_beats(self):
         source = self.folder / "silence.wav"
         with wave.open(str(source), "wb") as wav:

@@ -14,6 +14,14 @@ pub struct Summary {
 }
 
 impl Summary {
+    fn record(&mut self, i: usize, active: bool, vote: u8) {
+        self.valid += 1;
+        self.active += usize::from(active);
+        self.votes[i] = vote;
+        self.a += usize::from(vote == 1);
+        self.b += usize::from(vote == 2);
+    }
+
     pub fn confident(&self) -> bool {
         self.valid >= 8 && self.active >= 4
     }
@@ -76,6 +84,7 @@ pub fn radius(rate: usize) -> usize {
 #[derive(Clone, Copy, Default)]
 pub struct Attack {
     rise: f64,
+    recovered: bool,
     falling: bool,
     sustained: bool,
 }
@@ -98,25 +107,29 @@ fn curvature(samples: &[f64]) -> f64 {
     }
 }
 
-// With bass on both phases, favor a distinct downward sweep. A sustained
-// competing tone alone cannot win by being louder. Retain the existing
-// power comparison for brief bursts and isolated hits.
-fn vote(a: Attack, b: Attack) -> u8 {
-    if a.rise > 0.0 && b.rise > 0.0 {
-        if a.falling != b.falling {
-            return if a.falling { 1 } else { 2 };
-        }
-        if a.sustained || b.sustained {
-            return 3;
-        }
-    }
-    if a.rise > 2.25 * b.rise {
+fn power_vote(a: f64, b: f64) -> u8 {
+    if a > 2.25 * b {
         1
-    } else if b.rise > 2.25 * a.rise {
+    } else if b > 2.25 * a {
         2
     } else {
         3
     }
+}
+
+// With bass on both phases, favor a distinct downward sweep. A sustained
+// competing tone alone cannot win by being louder. Mark only intervals
+// that contain new evidence for the whole-window recurrence check.
+fn alternative(a: Attack, b: Attack) -> Option<u8> {
+    if a.rise > 0.0 && b.rise > 0.0 {
+        if a.falling != b.falling {
+            return Some(if a.falling { 1 } else { 2 });
+        }
+        if a.sustained || b.sustained {
+            return Some(3);
+        }
+    }
+    (a.recovered || b.recovered).then(|| power_vote(a.rise, b.rise))
 }
 
 // Compare the variance of short block averages on either side of an attack.
@@ -155,7 +168,8 @@ pub fn attack(pcm: &[f32], stride: usize, rate: usize) -> Option<Attack> {
     }
     // At fast tempos a previous note can extend into the baseline. Check
     // whether the last 24 ms before the attack are independently quiet.
-    if after <= 2.0 * before {
+    let recovered = after <= 2.0 * before;
+    if recovered {
         before = variance(&bins[16..28]);
     }
     if after <= 2.0 * before {
@@ -167,6 +181,7 @@ pub fn attack(pcm: &[f32], stride: usize, rate: usize) -> Option<Attack> {
     let body = curvature(&bins[48..]);
     power.is_finite().then_some(Attack {
         rise: after - before,
+        recovered,
         falling: body > 0.0 && 1.5 * body < head,
         sustained: 2.0 * late >= after,
     })
@@ -175,7 +190,9 @@ pub fn attack(pcm: &[f32], stride: usize, rate: usize) -> Option<Attack> {
 /// Pass a slot index so the browser can supply short, packed PCM windows.
 /// The paired denominator includes quiet and tied events.
 pub fn evaluate(times: &[f64], mut read: impl FnMut(usize, f64) -> Option<Attack>) -> Summary {
-    let mut result = Summary::default();
+    let mut power = Summary::default();
+    let mut candidate = Summary::default();
+    let mut evidence = 0;
     for i in 0..LIMIT.min(times.len()) {
         let Some(dt) = interval(times, i) else {
             continue;
@@ -186,14 +203,21 @@ pub fn evaluate(times: &[f64], mut read: impl FnMut(usize, f64) -> Option<Attack
         let Some(b) = read(2 * i + 1, times[i] + dt * 0.5) else {
             continue;
         };
-        result.valid += 1;
-        result.active += usize::from(a.rise > 0.0 || b.rise > 0.0);
-        let winner = vote(a, b);
-        result.votes[i] = winner;
-        result.a += usize::from(winner == 1);
-        result.b += usize::from(winner == 2);
+        let base_a = if a.recovered { 0.0 } else { a.rise };
+        let base_b = if b.recovered { 0.0 } else { b.rise };
+        let vote = power_vote(base_a, base_b);
+        power.record(i, base_a > 0.0 || base_b > 0.0, vote);
+        let alt = alternative(a, b);
+        evidence += usize::from(alt.is_some());
+        candidate.record(i, a.rise > 0.0 || b.rise > 0.0, alt.unwrap_or(vote));
     }
-    result
+    // A syncopation or a single pitch bend can tip an otherwise tied window.
+    // Require the same coverage as a preference before changing its votes.
+    if candidate.confident() && evidence * 2 >= candidate.valid {
+        candidate
+    } else {
+        power
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -319,6 +343,33 @@ mod tests {
         assert_eq!(interval(&[0.0, 0.5, 1.5, 2.0], 1), None);
         assert_eq!(interval(&[0.0, 0.5, 1.1, 1.7], 1), Some(1.1 - 0.5));
         assert_eq!(interval(&[0.5, f64::NAN], 0), None);
+    }
+
+    #[test]
+    fn pulse_comparison_ignores_isolated_sweeps_and_baseline_recoveries() {
+        let times: Vec<_> = (0..17).map(|i| i as f64 * 0.5).collect();
+        for recovered in [false, true] {
+            let s = evaluate(&times, |slot, _| {
+                let side_b = slot % 2 == 1;
+                let pair = slot / 2;
+                let contested = pair == 0 || pair == 8;
+                let present = if contested {
+                    side_b || !recovered
+                } else {
+                    !side_b
+                };
+                Some(Attack {
+                    rise: if present { 1.0 } else { 0.0 },
+                    recovered: contested && recovered && side_b,
+                    falling: contested && !recovered && side_b,
+                    sustained: false,
+                })
+            });
+            assert_eq!((s.a, s.b), (14, 0));
+            assert_eq!(s.active, if recovered { 14 } else { 16 });
+            assert_eq!(s.votes[0], 3);
+            assert_eq!(s.votes[8], 3);
+        }
     }
 
     #[test]

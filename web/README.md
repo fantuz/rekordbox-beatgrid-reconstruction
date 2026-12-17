@@ -42,10 +42,13 @@ labels and JSON exports always use the original grid.
 Each block covers one of up to 16 nearby intervals. The two percentages show
 how often a bass attack clearly favors A or B on the first audio channel.
 The [Rust scorer](pulse.rs) checks for an increase in low-frequency energy.
-If both positions have bass, it looks for a falling pitch during the first
-64 ms, a common feature of a kick. If neither stands out this way and a note
-is sustained, the interval gets no vote. Otherwise a 2.25× advantage in
-energy rise wins. Ties and silence support neither
+Ordinarily a 2.25× advantage in energy rise wins. When both positions have
+bass, the scorer also looks for a falling pitch in the first 64 ms, a common
+feature of a kick. It can also check a shorter quiet period before a hit when
+the previous note overlaps. These extra cues must recur on at least half the
+valid intervals before they can change any votes. In such windows a single
+falling pitch wins over a competing bass note. A sustained conflict without
+a distinct pitch sweep gets no vote. Ties and silence support neither
 side, so the percentages can sum to less than 100%. Incomplete audio windows
 and gaps are excluded. Scores need eight complete intervals and four with
 bass attacks. Strong support starts at 75%. A weaker preference requires at

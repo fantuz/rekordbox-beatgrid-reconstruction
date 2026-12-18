@@ -65,6 +65,12 @@ It checks both wrong choices and how often the scorer withholds a choice.
 Pitched bass lines can still resemble kicks. Listen before making edits.
 Marker-only and streamed tracks allow click preview without audio scores.
 
+### Check gaps after a scan
+
+The current source build adds **Next gap** for an adaptive grid with breaks longer than 1.5 seconds. The review skips a quarter second next to the bordering beats and looks for at least half a second above −55 dBFS in 10 ms frames. Quiet breaks and audio without a steady pulse remain available for inspection. A scan that finds no usable grid still falls back to manual review.
+
+**Preview extra clicks** appears when the separate pass finds a steady sequence of rising attacks in a gap. Ten or more attacks must follow a tight local clock. Runs with at least eight attacks can also qualify if their low-frequency waveforms repeat. Each amber mark corresponds to a measured attack. Listen for subdivisions, speech and misleading patterns. The preview gives no bar numbers and leaves the normal beat count, tempo curve, loops and JSON untouched. Select A or B, edit the grid or start a beat loop to clear it.
+
 ### Compare beat sources
 
 1. Choose **120 → 100 demo**. The 32-second loop has 58 synthetic attacks. The graph drops from 120 BPM to 100 BPM around 16 seconds. Click either side of the curve and check the green local BPM value.

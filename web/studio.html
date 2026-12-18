@@ -95,6 +95,10 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 #trend[hidden],#bpmNow[hidden]{display:none}
 #bpmNow{color:var(--lime);font-size:18px}
 #advice{margin-top:8px}
+#gapReview{margin-top:10px;display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#gapReview[hidden]{display:none}
+#gapInfo{flex:1 1 180px}
+#gapToggle[aria-pressed=true]{color:#191923;background:#ffca74}
 @media(max-width:480px){.adaptive{padding:12px}.adaptive button{font-size:13px;padding:0 9px}}
 .project-highlights{container-type:inline-size;display:block;margin:24px 0 0;padding:30px 0 8px;border-top:1px solid var(--line);color:inherit}
 .project-highlights h2{display:flex;align-items:center;gap:11px;margin:0 0 21px;font-size:clamp(23px,2.4vw,32px);font-weight:650;line-height:1.12;letter-spacing:-.045em}
@@ -162,6 +166,11 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 <div class="controls"><button id="tempoDemo">120 → 100 demo</button><button class="primary" id="scan">Analyse tempo</button></div>
 </div>
 <div id="advice" class="note" role="status"></div>
+<div id="gapReview" hidden>
+<span id="gapInfo" class="note" role="status"></span>
+<button id="gapJump">Next gap</button>
+<button id="gapToggle" aria-pressed="false">Preview extra clicks</button>
+</div>
 <canvas id="trend" hidden aria-label="Local tempo over time. Click to seek."></canvas>
 </section>
 </section>
@@ -213,6 +222,7 @@ const MAX_TIME=12*3600, MAX_BEATS=300000, MiB=1024*1024;
 let media=null,mediaNode=null,waiting=false,overview=[],pending=null;
 let rate=1,anchor=null,repeat=null,nextPass=0;
 let previewB=false, supportEngine=null, supportFailed=false, pulseIndex=null;
+let previewGaps=false, gapClicks=[], gapSpans=[], gapCursor=-1;
 let ctx,master,track=null,position=0,start=0,running=false,node,timer,next=0,ticks=[],active=[],total=16,bpm=120,phase=0,shift=0,base=120,sets={},first=0,last=8,peaks=[],taps=[],fileName='',generation=0;
 function context(){
  if(!ctx){ctx=new AudioContext();master=ctx.createGain();master.gain.value=+$('level').value;master.connect(ctx.destination)}
@@ -288,6 +298,7 @@ function rebuild(){
  else{list=sets[mode.value];bpm=Math.round((list.length-1)*6000/(list.at(-1)[0]-list[0][0]))/100}
  active=list.map(([t,b])=>[Math.round((t+shift)*1e6)/1e6,b]).filter(([t])=>t>=0&&t<total);
  previewB=false;pulseIndex=null;
+ setupGapReview();
  $('pulseA').setAttribute('aria-pressed','true');$('pulseB').setAttribute('aria-pressed','false');
  $('pulseA').disabled=!active.length;
  $('pulseB').disabled=!active.some((_,i)=>midpoint(i)!==null);
@@ -314,6 +325,8 @@ function setRepeat(section){
  const restart=running&&repeat!==section;
  if(restart)pause();
  repeat=section;
+ if(section)stopGapPreview();
+ $('gapToggle').disabled=!!section;
  if(section)$('loop').checked=false;
  for(let b of $('repeat').querySelectorAll('button'))b.setAttribute('aria-pressed',section?.beats===+b.dataset.beats);
  $('repeatInfo').classList.toggle('active',!!section);
@@ -355,11 +368,54 @@ function seek(x){
  if(on&&position<total)play();draw()
 }
 function clearTicks(){for(let tick of ticks)tick.stop();ticks=[]}
-function beatIndex(t){
- let lo=0,hi=active.length;
- while(lo<hi){const m=(lo+hi)>>1;if(active[m][0]<t)lo=m+1;else hi=m}
+function beatIndex(t,rows=active){
+ let lo=0,hi=rows.length;
+ while(lo<hi){const m=(lo+hi)>>1;if(rows[m][0]<t)lo=m+1;else hi=m}
  return lo
 }
+function stopGapPreview(){
+ previewGaps=false;
+ $('gapToggle').setAttribute('aria-pressed','false')
+}
+function setupGapReview(){
+ stopGapPreview();
+ gapCursor=-1;
+ const review=mode.value==='adaptive'?tempoResult?.review:null;
+ const extra=(review?.extra??[]).map(t=>[t+shift,0]).filter(([t])=>t>=0&&t<total);
+ // Nudging can trim a suggestion at either edge of the track.
+ let cursor=0;
+ gapSpans=(review?.spans??[]).filter(s=>s.end+shift>0&&s.start+shift<total).map(s=>{
+  const from=cursor;
+  while(cursor<extra.length&&extra[cursor][0]<s.end+shift)cursor++;
+  return {...s,count:cursor-from}
+ });
+ gapClicks=extra.length?active.concat(extra).sort((a,b)=>a[0]-b[0]):[];
+ $('gapReview').hidden=!gapSpans.length;
+ $('gapToggle').hidden=!extra.length;
+ $('gapJump').disabled=!gapSpans.length;
+ const sound=gapSpans.filter(s=>s.active).length;
+ $('gapInfo').textContent=sound+(sound===1?' gap':' gaps')+' with audio · '+(gapSpans.length-sound)+' quiet or brief · '+
+  (extra.length?extra.length+' extra attacks. Amber clicks may follow subdivisions. Exports stay unchanged.':'No reliable extra clicks.')
+}
+$('gapJump').onclick=()=>{
+ if(!gapSpans.length)return;
+ gapCursor=(gapCursor+1)%gapSpans.length;
+ if(previewGaps){
+  for(let i=0;i<gapSpans.length&&!gapSpans[gapCursor].count;i++)gapCursor=(gapCursor+1)%gapSpans.length
+ }
+ const span=gapSpans[gapCursor],at=clamp(span.start+shift,0,total);
+ if(repeat)setRepeat(null);
+ seek(at);
+ $('gapInfo').textContent='Gap '+(gapCursor+1)+' / '+gapSpans.length+' · '+format(at)+' · '+
+  (span.active?(span.count?span.count+' attacks to preview. Exports stay unchanged.':'Audio without a reliable local pulse.'):'Quiet or too brief to judge.')
+};
+$('gapToggle').onclick=()=>{
+ if(!gapClicks.length||repeat)return;
+ previewGaps=!previewGaps;previewB=false;
+ $('pulseA').setAttribute('aria-pressed','true');$('pulseB').setAttribute('aria-pressed','false');
+ $('gapToggle').setAttribute('aria-pressed',previewGaps);
+ $('click').checked=true;reschedule();draw()
+};
 // Mirror pulse::interval for click-only playback, even without WebAssembly.
 function midpoint(i){
  if(i<0||i+1>=active.length)return null;
@@ -374,6 +430,7 @@ for(const id of ['A','B']){
  const button=$('pulse'+id),rail=button.querySelector('.pulseRail');
  for(let i=0;i<16;i++)rail.append(document.createElement('i'));
  button.onclick=()=>{
+  stopGapPreview();
   previewB=id==='B';
   $('pulseA').setAttribute('aria-pressed',!previewB);$('pulseB').setAttribute('aria-pressed',previewB);
   $('click').checked=true;reschedule();draw()
@@ -415,7 +472,7 @@ function showSupport(t){
 }
 function reschedule(){
  if(!running)return;
- clearTicks();next=Math.max(0,beatIndex(now()-.01)-(previewB?1:0));
+ clearTicks();next=Math.max(0,beatIndex(now()-.01,previewGaps?gapClicks:active)-(previewB?1:0));
  nextPass=0;
  if(repeat){
   next=Math.max(repeat.from,next);
@@ -429,6 +486,7 @@ function schedule(){
  if(media&&repeat&&t>=repeat.end){seek(repeat.begin);return}
  if(!repeat&&t>=total){pause();if($('loop').checked)play();return}
  if(!$('click').checked)return;
+ const clickRows=previewGaps?gapClicks:active;
  if(repeat&&!media&&t>=repeat.end+(nextPass+1)*repeat.length){
   nextPass=Math.floor((t-repeat.begin)/repeat.length);next=repeat.from
  }
@@ -437,13 +495,13 @@ function schedule(){
   if(media)break;
   next=repeat.from;nextPass++
  }
- if(next>=active.length)break;
- const [baseTime,b]=active[next],sec=previewB?midpoint(next):baseTime;
+ if(next>=clickRows.length)break;
+ const [baseTime,b]=clickRows[next],sec=previewB?midpoint(next):baseTime;
  const delta=((sec??baseTime)+nextPass*(repeat?.length??0)-t)/rate;
  if(delta>=.13)break;
  next++;if(sec===null||delta<-.03||(repeat&&sec>=repeat.end))continue;
  let osc=ctx.createOscillator(),amp=ctx.createGain(),when=ctx.currentTime+Math.max(0,delta);
- osc.frequency.value=!previewB&&b===1?1550:930;amp.gain.setValueAtTime(.44,when);amp.gain.exponentialRampToValueAtTime(.0001,when+.065);
+ osc.frequency.value=b===0?660:!previewB&&b===1?1550:930;amp.gain.setValueAtTime(.44,when);amp.gain.exponentialRampToValueAtTime(.0001,when+.065);
  osc.connect(amp);amp.connect(master);osc.start(when);osc.stop(when+.07);ticks.push(osc);osc.onended=()=>{ticks=ticks.filter(x=>x!==osc)}
  }
 }
@@ -473,6 +531,14 @@ function paint(id,a,b,pos,small){
  }}
  if(small){c.fillStyle='#d9caff2b';c.fillRect(x(first),0,x(last)-x(first),h);c.strokeStyle='#bda6ff';c.strokeRect(x(first)+.5,.5,Math.max(1,x(last)-x(first)-1),h-1)}
  else{
+ if(previewGaps){
+  c.strokeStyle='#ffca74';c.setLineDash([2,4]);c.beginPath();
+  for(let i=beatIndex(a,gapClicks);i<gapClicks.length&&gapClicks[i][0]<b;i++){
+   if(gapClicks[i][1]!==0)continue;
+   const px=Math.floor(x(gapClicks[i][0]))+.5;c.moveTo(px,0);c.lineTo(px,h-26)
+  }
+  c.stroke();c.setLineDash([])
+ }
  if(previewB){
   c.strokeStyle='#72e3da';c.setLineDash([4,5]);c.beginPath();
   for(let i=Math.max(0,beatIndex(a)-1);i<active.length&&active[i][0]<b;i++){

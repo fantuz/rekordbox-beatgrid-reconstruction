@@ -1,7 +1,53 @@
 // Pipe in programmatically generated PCM and native reference results.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const {tempoEngine, scanTempo} = require('./adaptive.js');
+const {tempoEngine, scanTempo, gapReview} = require('./adaptive.js');
+
+// A missing local clock is never a reason to keep ticking through silence.
+function checkGapReview() {
+  const rate = 8000, pcm = new Float32Array(24*rate), rows = [[0,1],[23.5,2]];
+  const review = () => gapReview(pcm,rate,rows);
+  assert.deepEqual(review(),{spans:[{start:0,end:23.5,active:false,count:0}],extra:[]});
+  let seed = 1234;
+  const random = () => (seed = (1664525*seed+1013904223)>>>0) / 2**32;
+  for (let i = 0; i < pcm.length; ++i) pcm[i] = random() - .5;
+  assert.equal(review().spans[0].active,true);
+  assert.deepEqual(review().extra,[]);
+  // Sustained low-frequency noise can still contain many local peaks.
+  let pink = 0;
+  for (let i = 0; i < pcm.length; ++i) pcm[i] = pink = .95*pink + .2*(random()-.5);
+  assert.deepEqual(review().extra,[]);
+  for (let i = 0; i < pcm.length; ++i) pcm[i] = .2*Math.sin(2*Math.PI*220*i/rate);
+  assert.deepEqual(review().extra,[]);
+  function drum(t) {
+    const offset = Math.round(t*rate);
+    for (let j = 0; j < .1*rate; ++j) pcm[offset+j] = .4*Math.sin(2*Math.PI*70*j/rate);
+  }
+  pcm.fill(0);
+  for (let t = 1; t < 22; t += .3+.5*random()) drum(t);
+  assert.deepEqual(review().extra,[]);
+  pcm.fill(0);
+  for (let i = 0; i < 7; ++i) drum(1+i*.5);
+  assert.deepEqual(review().extra,[]);
+  drum(4.5);
+  assert.equal(review().extra.length,8);
+  pcm.fill(0);
+  const expected = Array.from({length:12}, (_,i)=>12+i*.45);
+  expected.forEach(drum);
+  const result = review();
+  assert.equal(result.extra.length,expected.length);
+  result.extra.forEach((t,i)=>assert.ok(Math.abs(t-expected[i])<.015));
+  assert.deepEqual(gapReview(pcm,rate,expected.map(t=>[t,1])).extra,[]);
+  pcm.fill(0);
+  for (let i = 0; i < 36; ++i) drum(1+i*.5);
+  assert.equal(review().extra.length,36);
+  pcm.fill(0,6*rate,13*rate);
+  const split = review().extra;
+  assert.equal(split.length,22);
+  assert.ok(split.every(t=>t<6 || t>=12.99));
+}
+checkGapReview();
+
 
 async function checkEdits(test, channel, engine) {
   const {name, rate, targets} = test;

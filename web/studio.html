@@ -381,8 +381,14 @@ function setupGapReview(){
  stopGapPreview();
  gapCursor=-1;
  const review=mode.value==='adaptive'?tempoResult?.review:null;
- gapSpans=(review?.spans??[]).filter(s=>s.end+shift>0&&s.start+shift<total);
  const extra=(review?.extra??[]).map(t=>[t+shift,0]).filter(([t])=>t>=0&&t<total);
+ // Nudging can trim a suggestion at either edge of the track.
+ let cursor=0;
+ gapSpans=(review?.spans??[]).filter(s=>s.end+shift>0&&s.start+shift<total).map(s=>{
+  const from=cursor;
+  while(cursor<extra.length&&extra[cursor][0]<s.end+shift)cursor++;
+  return {...s,count:cursor-from}
+ });
  gapClicks=extra.length?active.concat(extra).sort((a,b)=>a[0]-b[0]):[];
  $('gapReview').hidden=!gapSpans.length;
  $('gapToggle').hidden=!extra.length;

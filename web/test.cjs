@@ -38,6 +38,13 @@ function checkGapReview() {
   assert.equal(result.extra.length,expected.length);
   result.extra.forEach((t,i)=>assert.ok(Math.abs(t-expected[i])<.015));
   assert.deepEqual(gapReview(pcm,rate,expected.map(t=>[t,1])).extra,[]);
+  pcm.fill(0);
+  for (let i = 0; i < 36; ++i) drum(1+i*.5);
+  assert.equal(review().extra.length,36);
+  pcm.fill(0,6*rate,13*rate);
+  const split = review().extra;
+  assert.equal(split.length,22);
+  assert.ok(split.every(t=>t<6 || t>=12.99));
 }
 checkGapReview();
 

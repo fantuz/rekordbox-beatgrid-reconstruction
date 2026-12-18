@@ -167,8 +167,20 @@ function recurringAttacks(power, floor, channel, rate, lo) {
     // Require a tight fit to a single period across the whole sequence.
     const period = (best.at(-1) - first) / (best.length - 1);
     const error = best.reduce((sum,t,k)=>sum + (t - first - k*period)**2, 0);
-    if (best.length >= 10 && error <= best.length) out.push(...best);
-    else if (error <= 2*best.length && repeatedSound(best, channel, rate, lo)) out.push(...best);
+    if (!(best.length >= 10 && error <= best.length) &&
+        !(error <= 2*best.length && repeatedSound(best, channel, rate, lo))) continue;
+    out.push(...best);
+    // A bounded search must not drop the last few hits of a long train.
+    // Follow an accepted clock only while attacks keep landing on it.
+    if (best.length === 32) {
+      for (let k = i+1; k < hits.length; ++k) {
+        const last = out.at(-1), dt = hits[k]-last;
+        const step = (last-out.at(-9))/8;
+        if (dt < step-2) continue;
+        if (dt < 25 || dt > step+2) break;
+        out.push(hits[k]);
+      }
+    }
   }
   return out;
 }

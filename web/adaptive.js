@@ -95,6 +95,116 @@ function trackAttacks(hits) {
   return rows;
 }
 
+// The tempo scan can withhold a whole window when its periodicity is weak.
+// Review gaps separately, without changing the detected beats or tempo map.
+function gapReview(channel, rate, rows) {
+  const duration = channel.length / rate, spans = [], extra = [];
+  const floor = 10 ** (-55 / 10);
+  for (let i = 0; i <= rows.length; ++i) {
+    const start = i ? rows[i-1][0] : 0, end = i < rows.length ? rows[i][0] : duration;
+    if (end - start <= 1.5) continue;
+    // Exclude the flanking beats. Measure mean square in 10 ms frames.
+    const lo = start + (i ? .25 : 0), hi = end - (i < rows.length ? .25 : 0);
+    const power = new Float64Array(Math.floor((hi - lo) * 100));
+    let left = Math.round(lo * rate), activeFrames = 0;
+    for (let k = 0; k < power.length; ++k) {
+      const right = Math.round((lo + (k+1)/100) * rate);
+      let sum = 0;
+      for (let j = left; j < right; ++j) sum += channel[j] * channel[j];
+      power[k] = sum / (right - left);
+      if (power[k] > floor) ++activeFrames;
+      left = right;
+    }
+    const active = activeFrames >= 50;
+    const times = active ? recurringAttacks(power, floor, channel, rate, lo) : [];
+    spans.push({start, end, active, count:times.length});
+    for (const k of times) extra.push(lo + k/100);
+  }
+  return {spans, extra};
+}
+
+function recurringAttacks(power, floor, channel, rate, lo) {
+  // Compare the next 20 ms against the preceding 40 ms. Suppress nearby
+  // peaks before fitting clocks so a single drum cannot vote twice.
+  const rises = new Float64Array(power.length), hits = [];
+  for (let k = 4; k+1 < power.length; ++k) {
+    const before = (power[k-4]+power[k-3]+power[k-2]+power[k-1])/4;
+    const after = (power[k]+power[k+1])/2;
+    if (after > Math.max(floor, 1.8*before)) rises[k] = Math.sqrt(after)-Math.sqrt(before);
+  }
+  for (let k = 4; k < rises.length; ++k) {
+    if (!rises[k]) continue;
+    let peak = true;
+    for (let j = Math.max(0,k-10); j <= Math.min(k+10,rises.length-1); ++j) {
+      if (rises[j] > rises[k] || (j < k && rises[j] === rises[k])) { peak=false; break; }
+    }
+    if (peak) hits.push(k);
+  }
+  // Require at least eight consecutive observed attacks on the same local clock.
+  // Bound the work per start even in very long gaps. Never extrapolate.
+  const out = [];
+  for (let i = 0; i < hits.length; ++i) {
+    const first = hits[i];
+    if (out.length && first - out.at(-1) < 25) continue;
+    let best = [];
+    for (let j = i+1; j < hits.length; ++j) {
+      let period = hits[j] - first;
+      if (period > 100) break;
+      if (period < 25) continue;
+      const run = [first, hits[j]];
+      let k = j+1;
+      while (k < hits.length && run.length < 32) {
+        const target = first + period * run.length, tolerance = Math.min(3, .08*period);
+        while (k < hits.length && hits[k] < target - tolerance) ++k;
+        if (k === hits.length || hits[k] > target + tolerance || hits[k] - run.at(-1) < 25) break;
+        period = (hits[k] - first) / run.length;
+        run.push(hits[k++]);
+      }
+      if (run.length > best.length) best = run;
+    }
+    if (best.length < 8) continue;
+    // Many unrelated peaks can approximate a short clock by chance.
+    // Require a tight fit to a single period across the whole sequence.
+    const period = (best.at(-1) - first) / (best.length - 1);
+    const error = best.reduce((sum,t,k)=>sum + (t - first - k*period)**2, 0);
+    if (best.length >= 10 && error <= best.length) out.push(...best);
+    else if (error <= 2*best.length && repeatedSound(best, channel, rate, lo)) out.push(...best);
+  }
+  return out;
+}
+
+// Shorter runs need independent evidence of a repeating sound. Correlate
+// low-frequency waveforms over 80 ms at 500 Hz, allowing 10 ms of jitter.
+function repeatedSound(run, channel, rate, lo) {
+  const sounds = run.map(k=>{
+    const v = new Float64Array(50);
+    const start = lo + k*.01 - .01;
+    for (let i = 0; i < v.length; ++i) {
+      const a = Math.round((start+i*.002)*rate), b = Math.round((start+(i+1)*.002)*rate);
+      if (b > channel.length) break;
+      for (let j = a; j < b; ++j) v[i] += channel[j];
+      v[i] /= b-a;
+    }
+    const mean = v.reduce((a,b)=>a+b, 0) / v.length;
+    return v.map(x=>x-mean);
+  });
+  // Compare every other hit to allow alternating kicks and snares.
+  let matches = 0;
+  for (let i = 2; i < sounds.length; ++i) {
+    const x = sounds[i], y = sounds[i-2];
+    for (let offset = -5; offset <= 5; ++offset) {
+      let xx = 0, yy = 0, xy = 0;
+      for (let j = 5; j < 45; ++j) {
+        xx += x[j]*x[j];
+        yy += y[j+offset]*y[j+offset];
+        xy += x[j]*y[j+offset];
+      }
+      if (xy > .7*Math.sqrt(xx*yy)) { ++matches; break; }
+    }
+  }
+  return matches*4 >= (sounds.length-2)*3;
+}
+
 async function scanTempo(channel, rate, engine, report) {
   const hits = [], periods = [];
   let elapsed = performance.now();
@@ -117,7 +227,8 @@ async function scanTempo(channel, rate, engine, report) {
   collectAttacks(hits, tail, offset / rate, covered, seconds);
   const rows = trackAttacks(hits);
   const tempos = engine.tempos(rows.map(row => row[0]));
-  return {rows, tempos, recommendation: engine.mode(periods), strong: periods.length};
+  const review = gapReview(channel, rate, rows);
+  return {rows, tempos, recommendation: engine.mode(periods), strong: periods.length, review};
 }
 
-if (typeof module !== 'undefined') module.exports = {tempoEngine, scanTempo};
+if (typeof module !== 'undefined') module.exports = {tempoEngine, scanTempo, gapReview};

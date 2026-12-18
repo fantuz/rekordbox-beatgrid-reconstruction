@@ -42,6 +42,30 @@ async function run() {
     await page.waitForFunction(()=>document.querySelector('#scoreA').textContent==='100%');
     assert.equal(await page.textContent('#scoreB'),'0%');
     assert.equal(await page.textContent('#pulseOffset'),'+250 ms');
+    // Exercise transport and export independently of the gap detector.
+    await page.evaluate(()=>{
+      tempoResult.review={spans:[{start:4,end:9,active:true,count:6}],extra:[5,5.5,6,6.5,7,7.5]};
+      rebuild();
+    });
+    await page.click('#gapJump');
+    assert.equal(await page.evaluate(()=>now()),4);
+    await page.click('#gapToggle');
+    assert.ok(await page.evaluate(()=>previewGaps && gapClicks.length===active.length+6));
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    assert.deepEqual(await save(),demo);
+    await page.click('#pulseB');
+    assert.equal(await page.getAttribute('#gapToggle','aria-pressed'),'false');
+    await page.click('#gapToggle');
+    assert.equal(await page.getAttribute('#pulseB','aria-pressed'),'false');
+    await page.click('[data-beats="2"]');
+    assert.ok(await page.isDisabled('#gapToggle'));
+    assert.equal(await page.getAttribute('#gapToggle','aria-pressed'),'false');
+    await page.click('#gapJump');
+    await page.click('#gapToggle');
+    await page.click('#forward');
+    assert.equal(await page.getAttribute('#gapToggle','aria-pressed'),'false');
+    await page.click('#reset');
+    await page.evaluate(()=>seek(0));
     await page.click('#pulseB');
     assert.equal(await page.getAttribute('#pulseB','aria-pressed'),'true');
     assert.deepEqual(await save(),demo);
@@ -68,6 +92,7 @@ async function run() {
       name: 'python-grid.json', mimeType: 'application/json', buffer: Buffer.from(input),
     });
     await page.waitForFunction(() => document.querySelector('#mode').value === 'beats');
+    assert.ok(await page.isHidden('#gapReview'));
     const detected = await save();
     assert.equal(await page.textContent('#scoreA'),'—');
     assert.equal(await page.textContent('#scoreB'),'—');

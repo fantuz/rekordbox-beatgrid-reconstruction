@@ -71,6 +71,14 @@ The current source build adds **Next gap** for an adaptive grid with breaks long
 
 **Preview extra clicks** appears when the separate pass finds a steady sequence of rising attacks in a gap. Ten or more attacks must follow a tight local clock. Runs with at least eight attacks can also qualify if their low-frequency waveforms repeat. Each amber mark corresponds to a measured attack. Listen for subdivisions, speech and misleading patterns. The preview gives no bar numbers and leaves the normal beat count, tempo curve, loops and JSON untouched. Select A or B, edit the grid or start a beat loop to clear it.
 
+### Half-time and double-time
+
+**Pulse rate** checks how often similar attacks recur. At a local 120 BPM the candidates are 60, 120 and 240 BPM. The B click is still a shift by half a beat at the original rate.
+
+Each pair of grid intervals supplies four positions, two markers and their midpoints. A single recurring hit in the same slot can support half rate. Alternating hits support the current rate. Four comparable attacks support double rate. A second check uses sharp broadband onsets when the bass pattern is sparse. Repeated hi-hats, contrasting timbres and unbalanced levels can suppress a vote. The percentages show pattern support after these checks, including quiet pairs in the denominator. Only rates from about 54.5 to 240 BPM are evaluated. A rate hint requires support from every complete pair, with at least four pairs available. The scores measure repeated attacks. Even 100% support cannot establish the musical tempo. Gaps, unstable intervals and missing evidence can suppress the suggestion.
+
+A kick played every other beat, regular bass subdivisions and syncopation can all suggest a different rate from the intended tempo. Listen across several phrases before adjusting the grid. The panel never applies a tempo change.
+
 ### Compare beat sources
 
 1. Choose **120 → 100 demo**. The 32-second loop has 58 synthetic attacks. The graph drops from 120 BPM to 100 BPM around 16 seconds. Click either side of the curve and check the green local BPM value.

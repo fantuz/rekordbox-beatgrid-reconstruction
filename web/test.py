@@ -27,10 +27,11 @@ def main():
     payload, = re.findall(r"atob\('([A-Za-z0-9+/=]+)'\)", page.read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        pulse_tests = root / ("pulse-tests.exe" if sys.platform == "win32" else "pulse-tests")
-        subprocess.run(["rustc", "--edition=2021", "--test", str(WEB / "pulse.rs"),
-                        "-o", str(pulse_tests)], check=True)
-        subprocess.run([str(pulse_tests)], check=True)
+        for name in ("pulse", "meter"):
+            binary = root / (name + ("-tests.exe" if sys.platform == "win32" else "-tests"))
+            subprocess.run(["rustc", "--edition=2021", "--test", str(WEB / f"{name}.rs"),
+                            "-o", str(binary)], check=True)
+            subprocess.run([str(binary)], check=True)
         module = root / "tempo.wasm"
         module.write_bytes(base64.b64decode(payload, validate=True))
         cases = {"wasm": str(module), "intervals": [], "scans": []}

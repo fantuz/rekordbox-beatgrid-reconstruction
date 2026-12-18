@@ -2,6 +2,7 @@
 //! module. The host owns one instance per scan, with no imports or allocator.
 #![no_std]
 
+mod meter;
 mod pulse;
 
 #[panic_handler]
@@ -54,7 +55,8 @@ pub extern "C" fn compare_pulses(rate: usize, count: usize) -> usize {
     let summary = pulse::evaluate(times, |i, _| {
         pulse::attack(&pcm[i * size..(i + 1) * size], 1, rate)
     });
-    let out = unsafe { core::slice::from_raw_parts_mut(output(), 8 + pulse::LIMIT) };
+    let meter = meter::packed(times, pcm, rate);
+    let out = unsafe { core::slice::from_raw_parts_mut(output(), 31) };
     out[..8].copy_from_slice(&[
         summary.a as f64,
         summary.b as f64,
@@ -68,9 +70,18 @@ pub extern "C" fn compare_pulses(rate: usize, count: usize) -> usize {
     for (slot, vote) in out[8..].iter_mut().zip(summary.votes) {
         *slot = f64::from(vote);
     }
+    out[24..31].copy_from_slice(&[
+        meter.bpm,
+        meter.half as f64,
+        meter.current as f64,
+        meter.double as f64,
+        meter.valid as f64,
+        meter.active as f64,
+        f64::from(meter.preferred().unwrap_or(0)),
+    ]);
     let text = summary.verdict().as_bytes();
     // SAFETY: the short static verdict fits in the remaining output buffer.
-    unsafe { core::ptr::copy_nonoverlapping(text.as_ptr(), output().add(24).cast(), text.len()) };
+    unsafe { core::ptr::copy_nonoverlapping(text.as_ptr(), output().add(31).cast(), text.len()) };
     text.len()
 }
 

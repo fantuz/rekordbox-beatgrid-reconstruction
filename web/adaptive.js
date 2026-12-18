@@ -22,8 +22,10 @@ function tempoEngine(wasm) {
       const length = wasm.compare_pulses(rate, times.length);
       if (!length) throw Error('Pulse comparison unavailable');
       const [a,b,valid,active,percentA,percentB,preferred,ready,...votes] = take(24);
-      const verdict = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, wasm.output()+24*8, length));
-      return {a,b,valid,active,percentA,percentB,preferred,ready:!!ready,verdict,votes};
+      const [bpm,half,current,double,pairs,sounding,choice] = take(31).subarray(24);
+      const meter = {bpm,half,current,double,valid:pairs,active:sounding,preferred:choice};
+      const verdict = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, wasm.output()+31*8, length));
+      return {a,b,valid,active,percentA,percentB,preferred,ready:!!ready,verdict,votes,meter};
     },
     pulse(channel, rate) {
       if (rate < 8000 || rate > 192000 || channel.length > 8 * rate) throw Error('Unsupported analysis window');

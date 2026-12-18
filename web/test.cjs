@@ -122,6 +122,20 @@ async function run() {
     assert.equal(a.meter.current,8);
     assert.equal(tie.meter.preferred,3);
     assert.equal(engine.compare(pcm,rate,times.map(t=>t/2+.125)).meter.preferred,1);
+    const labels=times.map((_,i)=>1+i%4);
+    assert.equal(engine.compare(pcm,rate,times,labels).bar.beat,0);
+    for(let i=0;i<16;i+=4){
+      const at=Math.round(times[i]*rate);
+      for(let j=at;j<at+rate/20;++j)pcm[j]*=2;
+    }
+    for(let k=0;k<4;++k){
+      const rotated=labels.map(n=>(n-1+k)%4+1);
+      const bar=engine.compare(pcm,rate,times,rotated).bar;
+      assert.deepEqual([bar.beat,bar.support,bar.cycles],[k+1,4,4]);
+    }
+    labels[8]=2;
+    assert.equal(engine.compare(pcm,rate,times,labels).bar.beat,0);
+    assert.equal(engine.compare(pcm,rate,times).bar.beat,0);
     assert.equal(b.votes[0],2); // later calls cannot mutate the earlier snapshot
     assert.throws(()=>engine.compare(pcm,rate,[1,1]));
     assert.throws(()=>engine.compare(pcm,rate,times.concat([10])));

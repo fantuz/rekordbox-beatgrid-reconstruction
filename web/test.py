@@ -27,7 +27,7 @@ def main():
     payload, = re.findall(r"atob\('([A-Za-z0-9+/=]+)'\)", page.read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for name in ("pulse", "meter"):
+        for name in ("pulse", "meter", "bar"):
             binary = root / (name + ("-tests.exe" if sys.platform == "win32" else "-tests"))
             subprocess.run(["rustc", "--edition=2021", "--test", str(WEB / f"{name}.rs"),
                             "-o", str(binary)], check=True)

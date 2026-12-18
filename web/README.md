@@ -79,6 +79,12 @@ Each pair of grid intervals supplies four positions, two markers and their midpo
 
 A kick played every other beat, regular bass subdivisions and syncopation can all suggest a different rate from the intended tempo. Listen across several phrases before adjusting the grid. The panel never applies a tempo change.
 
+### Review the bar
+
+**Accent review** follows A's existing four-beat count. With at least three complete groups, one position can stand out if all four attacks are present, one is clearly stronger than the others, and the same position wins in at least three groups with no conflicting winner. When the pattern has fewer strong kicks, you may instead see four counts. Each is the number of strong bass attacks at that grid position in four complete groups, in order from 1 to 4.
+
+The panel checks marker spacing, label continuity and competing midpoint attacks. It hides uncertain patterns. Bass can accent beat three or a syncopation. Listen for a phrase boundary before treating any accent as beat one. The panel leaves numbering intact.
+
 ### Compare beat sources
 
 1. Choose **120 → 100 demo**. The 32-second loop has 58 synthetic attacks. The graph drops from 120 BPM to 100 BPM around 16 seconds. Click either side of the curve and check the green local BPM value.

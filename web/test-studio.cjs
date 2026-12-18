@@ -100,6 +100,7 @@ async function run() {
     assert.ok(await page.isHidden('#gapReview'));
     assert.ok(await page.isHidden('#pulseRate'));
     assert.equal(await page.textContent('#rateSupport'),'');
+    assert.equal(await page.textContent('#barSupport'),'');
     const detected = await save();
     assert.equal(await page.textContent('#scoreA'),'—');
     assert.equal(await page.textContent('#scoreB'),'—');

@@ -2,6 +2,7 @@
 //! module. The host owns one instance per scan, with no imports or allocator.
 #![no_std]
 
+mod bar;
 mod meter;
 mod pulse;
 
@@ -38,7 +39,7 @@ pub extern "C" fn output() -> *mut f64 {
 // Layout: 17 f64 timestamps, then 32 f32 snippets, unused slots ignored.
 // An incomplete snippet is marked with NaN and cannot earn a vote.
 #[no_mangle]
-pub extern "C" fn compare_pulses(rate: usize, count: usize) -> usize {
+pub extern "C" fn compare_pulses(rate: usize, count: usize, first_label: u32) -> usize {
     if !(8000..=192000).contains(&rate) || !(2..=pulse::LIMIT + 1).contains(&count) {
         return 0;
     }
@@ -56,7 +57,15 @@ pub extern "C" fn compare_pulses(rate: usize, count: usize) -> usize {
         pulse::attack(&pcm[i * size..(i + 1) * size], 1, rate)
     });
     let meter = meter::packed(times, pcm, rate);
-    let out = unsafe { core::slice::from_raw_parts_mut(output(), 31) };
+    // The adapter sends the initial label only for an unbroken 1–4 cycle.
+    let mut labels = [0; pulse::LIMIT + 1];
+    if (1..=4).contains(&first_label) {
+        for (i, label) in labels.iter_mut().enumerate() {
+            *label = (first_label as u8 - 1 + i as u8) % 4 + 1;
+        }
+    }
+    let review = bar::packed(times, &labels[..count], pcm, rate);
+    let out = unsafe { core::slice::from_raw_parts_mut(output(), 38) };
     out[..8].copy_from_slice(&[
         summary.a as f64,
         summary.b as f64,
@@ -79,9 +88,15 @@ pub extern "C" fn compare_pulses(rate: usize, count: usize) -> usize {
         meter.active as f64,
         f64::from(meter.preferred().unwrap_or(0)),
     ]);
+    out[31..34].copy_from_slice(&[
+        f64::from(review.beat),
+        f64::from(review.support),
+        f64::from(review.cycles),
+    ]);
+    out[34..38].copy_from_slice(&review.counts.map(f64::from));
     let text = summary.verdict().as_bytes();
     // SAFETY: the short static verdict fits in the remaining output buffer.
-    unsafe { core::ptr::copy_nonoverlapping(text.as_ptr(), output().add(31).cast(), text.len()) };
+    unsafe { core::ptr::copy_nonoverlapping(text.as_ptr(), output().add(38).cast(), text.len()) };
     text.len()
 }
 

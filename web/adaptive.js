@@ -4,7 +4,7 @@ function tempoEngine(wasm) {
   const put = values => new Float64Array(wasm.memory.buffer, wasm.input(), values.length).set(values);
   const take = length => new Float64Array(wasm.memory.buffer, wasm.output(), length);
   return {
-    compare(channel, rate, times) {
+    compare(channel, rate, times, labels = []) {
       if (!Number.isInteger(rate) || rate < 8000 || rate > 192000 || times.length < 2 ||
           times.length > 17 || times.some((v,i)=>!Number.isFinite(v) || v < 0 || (i && v <= times[i-1])))
         throw Error('Unsupported pulse window');
@@ -19,13 +19,17 @@ function tempoEngine(wasm) {
           else packed.set(channel.subarray(start, start+size), offset);
         }
       }
-      const length = wasm.compare_pulses(rate, times.length);
+      const cyclic = labels.length === times.length && labels.every((v,i)=>
+        Number.isInteger(v) && v >= 1 && v <= 4 && (!i || v === labels[i-1]%4+1));
+      const length = wasm.compare_pulses(rate, times.length, cyclic ? labels[0] : 0);
       if (!length) throw Error('Pulse comparison unavailable');
       const [a,b,valid,active,percentA,percentB,preferred,ready,...votes] = take(24);
       const [bpm,half,current,double,pairs,sounding,choice] = take(31).subarray(24);
       const meter = {bpm,half,current,double,valid:pairs,active:sounding,preferred:choice};
-      const verdict = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, wasm.output()+31*8, length));
-      return {a,b,valid,active,percentA,percentB,preferred,ready:!!ready,verdict,votes,meter};
+      const [beat,support,cycles,...counts] = take(38).subarray(31);
+      const bar = {beat,support,cycles,counts};
+      const verdict = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, wasm.output()+38*8, length));
+      return {a,b,valid,active,percentA,percentB,preferred,ready:!!ready,verdict,votes,meter,bar};
     },
     pulse(channel, rate) {
       if (rate < 8000 || rate > 192000 || channel.length > 8 * rate) throw Error('Unsupported analysis window');

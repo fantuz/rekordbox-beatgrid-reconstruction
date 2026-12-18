@@ -158,6 +158,7 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 <span class="label">Pulse rate</span><strong id="rateVerdict"></strong>
 </div>
 <div class="note" id="rateSupport"></div>
+<div class="note" id="barSupport"></div>
 <div class="note" id="pulseHint"><span id="support"></span> Bass can fall offbeat. Select A or B to preview the click. Exports keep the current grid.</div>
 </section>
 <div class="strip practice">
@@ -473,13 +474,18 @@ function showSupport(t){
  else if(!supportEngine)message=supportFailed?'Audio scoring unavailable':'Measuring bass attacks…';
  else{
   try{
-   score=supportEngine.compare(track.getChannelData(0),track.sampleRate,times);
+   const labels=active.slice(start,start+17).map(row=>row[1]);
+   score=supportEngine.compare(track.getChannelData(0),track.sampleRate,times,labels);
    message=score.verdict
   }catch{message='Audio scoring unavailable'}
  }
  $('pulseOffset').textContent=mid===null||outside?'':'+'+Math.round((mid-active[local][0])*1000)+' ms';
  $('verdict').textContent=message;
  showRate(score?.meter);
+ const bar=score?.bar;
+ $('barSupport').textContent=bar?.beat?
+  'Recurring accents · strongest on A beat '+bar.beat+' in '+bar.support+' of '+bar.cycles+' groups. Check beat one by ear.':
+  bar?.counts.some(Boolean)?'Strong bass attacks on A beats 1–4 over four groups · '+bar.counts.join(' / ')+'. Check beat one by ear.':'';
  $('support').textContent=score?.ready?'Bass attack support over '+score.valid+' intervals.':
    score?'Need 8 complete intervals and 4 bass attacks.':'';
  for(const [id,n,hits,percent] of [['A',1,score?.a,score?.percentA],['B',2,score?.b,score?.percentB]]){

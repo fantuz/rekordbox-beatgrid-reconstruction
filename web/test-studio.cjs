@@ -42,6 +42,8 @@ async function run() {
     await page.waitForFunction(()=>document.querySelector('#scoreA').textContent==='100%');
     assert.equal(await page.textContent('#scoreB'),'0%');
     assert.equal(await page.textContent('#pulseOffset'),'+250 ms');
+    assert.equal(await page.textContent('#rateVerdict'),'Attacks at current rate');
+    assert.match(await page.textContent('#rateSupport'),/Current 120\.0 BPM \(100%\)/);
     // Exercise transport and export independently of the gap detector.
     await page.evaluate(()=>{
       tempoResult.review={spans:[{start:4,end:9,active:true,count:8}],extra:[4.5,5,5.5,6,6.5,7,7.5,8]};
@@ -96,6 +98,8 @@ async function run() {
     });
     await page.waitForFunction(() => document.querySelector('#mode').value === 'beats');
     assert.ok(await page.isHidden('#gapReview'));
+    assert.ok(await page.isHidden('#pulseRate'));
+    assert.equal(await page.textContent('#rateSupport'),'');
     const detected = await save();
     assert.equal(await page.textContent('#scoreA'),'—');
     assert.equal(await page.textContent('#scoreB'),'—');

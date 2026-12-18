@@ -48,6 +48,9 @@ canvas{width:100%;height:clamp(200px,29vh,335px);display:block;cursor:crosshair;
 .strip{padding:16px 24px}
 .pulses{border-top:1px solid var(--line);padding:15px 24px;background:#181720}
 .pulses .row{gap:6px}
+#pulseRate{margin-top:12px}
+#pulseRate[hidden]{display:none}
+#rateSupport:not(:empty){margin:4px 0 8px;font-variant-numeric:tabular-nums}
 #verdict{font-size:14px;font-weight:550;color:#dfdaec}
 .pulsePair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 7px}
 .pulseChoice{--accent:var(--lime);display:grid;grid-template-columns:30px 1fr auto;text-align:left;align-items:center;gap:6px 10px;padding:11px 14px;background:#201f29;border-color:#403e4f}
@@ -151,6 +154,10 @@ code{display:block;background:#22212c;padding:12px;margin-top:12px;color:var(--v
 <span class="pulseRail" aria-hidden="true"></span><span class="ratio" id="ratioB"></span>
 </button>
 </div>
+<div class="row" id="pulseRate" hidden>
+<span class="label">Pulse rate</span><strong id="rateVerdict"></strong>
+</div>
+<div class="note" id="rateSupport"></div>
 <div class="note" id="pulseHint"><span id="support"></span> Bass can fall offbeat. Select A or B to preview the click. Exports keep the current grid.</div>
 </section>
 <div class="strip practice">
@@ -436,6 +443,20 @@ for(const id of ['A','B']){
   $('click').checked=true;reschedule();draw()
  }
 }
+function showRate(m){
+ const hasRate=!!m?.bpm;
+ $('pulseRate').hidden=!m;
+ $('rateVerdict').textContent=hasRate?['No clear rate preference','Attacks at half rate','Attacks at current rate','Attacks at double rate'][m.preferred]:'Needs steady spacing';
+ $('rateSupport').textContent='';
+ if(!hasRate)return;
+ const ready=m.valid>=4&&m.active>=4;
+ $('rateSupport').textContent=['Half','Current','Double'].map((name,i)=>{
+  const bpm=m.bpm*[.5,1,2][i];
+  if(bpm < 60/1.1 || bpm > 240)return name+' —';
+  const percent=ready?' ('+Math.round(m[name.toLowerCase()]*100/m.valid)+'%)':'';
+  return name+' '+bpm.toFixed(1)+' BPM'+percent
+ }).join(' · ')+(ready?' · Support across '+m.valid+' pairs. Subdivisions can sound like beats.':' · Need 4 active pairs.')
+}
 function showSupport(t){
  const idx=beatIndex(t+.0000001)-1;
  const outside=active.length<2||t<active[0][0]-1.10||t>active.at(-1)[0]+1.10;
@@ -458,6 +479,7 @@ function showSupport(t){
  }
  $('pulseOffset').textContent=mid===null||outside?'':'+'+Math.round((mid-active[local][0])*1000)+' ms';
  $('verdict').textContent=message;
+ showRate(score?.meter);
  $('support').textContent=score?.ready?'Bass attack support over '+score.valid+' intervals.':
    score?'Need 8 complete intervals and 4 bass attacks.':'';
  for(const [id,n,hits,percent] of [['A',1,score?.a,score?.percentA],['B',2,score?.b,score?.percentB]]){

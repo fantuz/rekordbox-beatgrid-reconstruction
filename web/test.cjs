@@ -118,6 +118,10 @@ async function run() {
     assert.deepEqual([a.preferred,a.percentA,a.percentB,a.votes.length],[1,100,0,16]);
     assert.equal(engine.compare(pcm,rate,[0,.5,1.5,2]).valid,1);
     assert.equal(engine.compare(pcm.subarray(0,rate),rate,times).valid,1);
+    assert.equal(a.meter.preferred,2);
+    assert.equal(a.meter.current,8);
+    assert.equal(tie.meter.preferred,3);
+    assert.equal(engine.compare(pcm,rate,times.map(t=>t/2+.125)).meter.preferred,1);
     assert.equal(b.votes[0],2); // later calls cannot mutate the earlier snapshot
     assert.throws(()=>engine.compare(pcm,rate,[1,1]));
     assert.throws(()=>engine.compare(pcm,rate,times.concat([10])));

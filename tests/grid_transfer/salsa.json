@@ -1,0 +1,62 @@
+{
+  "1": {
+    "split": "previous",
+    "duration_ms": 30000,
+    "offset_ms": 0,
+    "rate": 48000,
+    "beats": 42,
+    "wav_sha256": "379d679579cd3d6459fa0fd28729cd64944fdd1a0abb77defd395c86f26dc844",
+    "pcm_sha256": "d0f8151402f371b6c37b4e2aeececbb5d88151f266ea2b9fe7556b537d673a07",
+    "labels_sha256": "d3bc20244f985fd7100a98de6fcf2be5caf310abee9dc52b980788458c6f70c8"
+  },
+  "2": {
+    "split": "previous",
+    "duration_ms": 30000,
+    "offset_ms": 0,
+    "rate": 48000,
+    "beats": 47,
+    "wav_sha256": "f479f17eb876755e436752e72324a4edc0c6f217820d487d8c375da069dbfa2d",
+    "pcm_sha256": "b5e980b8495083548a9a38b00c4ef1b66e2976f015c5cb95715b07e39b11fde3",
+    "labels_sha256": "1e75813ad3893dabcc54409fc4d24ad19f7afb3b332f978722605642d77f7de6"
+  },
+  "3": {
+    "split": "previous",
+    "duration_ms": 30000,
+    "offset_ms": 0,
+    "rate": 48000,
+    "beats": 36,
+    "wav_sha256": "8b5df0c52537c33592c2cbfb59162c16fc2ab9bbf577761a6df8e5c67e1d306e",
+    "pcm_sha256": "dca21e0fe3e83b7b04a8098e9687be6528ef08e747cf13af7d9f613dfcddfdf9",
+    "labels_sha256": "8cbdc1beb1d09e67674ca564cea9caee35c2b599cbd3712397a3ba0e2403c8ff"
+  },
+  "4": {
+    "split": "holdout",
+    "duration_ms": 30000,
+    "offset_ms": 0,
+    "rate": 48000,
+    "beats": 33,
+    "wav_sha256": "35d84f12dc849a97eab4c1736e472d0f32bfb3186f8ae31a86002882c26e6b9e",
+    "pcm_sha256": "88c141ed57c3dfc5d55889549d5904af48360736010c6bcdc9fcd9fd16be9799",
+    "labels_sha256": "13511a389b23d00a11b1deb927acf0441abdc65e29543cbbefe4cc87d5ec41de"
+  },
+  "5": {
+    "split": "holdout",
+    "duration_ms": 30000,
+    "offset_ms": 0,
+    "rate": 48000,
+    "beats": 31,
+    "wav_sha256": "714d504dfb751faaeeb80f6a4d153fad54199b907242cbc95c830a9d039d987a",
+    "pcm_sha256": "56855681086fb77ed566b14a1fc8e6cdc56b46cb3cd25286ac22db1cc9ef3548",
+    "labels_sha256": "d6cb10b7d863205fcdc0a1a24b1d286622baf24754b35b81f1cf316348b07668"
+  },
+  "6": {
+    "split": "holdout",
+    "duration_ms": 30000,
+    "offset_ms": 0,
+    "rate": 48000,
+    "beats": 39,
+    "wav_sha256": "e076de14b20e1cffc4c6cb03e31199773a32577fc5584bd0ef9efb1912c074ea",
+    "pcm_sha256": "6e1f1c83e8d4c3f56fa3c1e37fc59f215a8c8891dc4a069798c0df2e3c205bc4",
+    "labels_sha256": "8a3819644412640f4654e3be77e939e08879a9569d747d53cfe32cdeb7f80349"
+  }
+}

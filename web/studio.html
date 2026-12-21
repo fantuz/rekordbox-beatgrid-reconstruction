@@ -444,19 +444,29 @@ for(const id of ['A','B']){
   $('click').checked=true;reschedule();draw()
  }
 }
-function showRate(m){
- const hasRate=!!m?.bpm;
+function rateVerdict(m,markers){
+ if(!m)return '';
+ if(!m.bpm)return markers<3?'Need at least 3 markers':'Needs steady spacing';
+ if(m.valid<4)return 'Need 4 complete pairs';
+ if(m.active<4)return 'Need attacks in at least 4 pairs';
+ if(m.preferred)return ['','Attacks at half rate','Attacks at current rate','Attacks at double rate'][m.preferred];
+ const supported=[m.half,m.current,m.double].filter(n=>n>0).length;
+ if(!supported)return 'No repeating attack pattern';
+ return supported===1?'Only some pairs support a rate':'Pairs support different rates'
+}
+function showRate(m,markers){
  $('pulseRate').hidden=!m;
- $('rateVerdict').textContent=hasRate?['No clear rate preference','Attacks at half rate','Attacks at current rate','Attacks at double rate'][m.preferred]:'Needs steady spacing';
+ $('rateVerdict').textContent=rateVerdict(m,markers);
  $('rateSupport').textContent='';
- if(!hasRate)return;
+ if(!m?.bpm)return;
  const ready=m.valid>=4&&m.active>=4;
+ const coverage=m.valid?' · '+m.active+'/'+m.valid+' active pairs':'';
  $('rateSupport').textContent=['Half','Current','Double'].map((name,i)=>{
   const bpm=m.bpm*[.5,1,2][i];
   if(bpm < 60/1.1 || bpm > 240)return name+' —';
   const percent=ready?' ('+Math.round(m[name.toLowerCase()]*100/m.valid)+'%)':'';
   return name+' '+bpm.toFixed(1)+' BPM'+percent
- }).join(' · ')+(ready?' · Support across '+m.valid+' pairs. Subdivisions can sound like beats.':' · Need 4 active pairs.')
+ }).join(' · ')+coverage+(ready?'. Subdivisions can sound like beats.':'')
 }
 function showSupport(t){
  const idx=beatIndex(t+.0000001)-1;
@@ -481,7 +491,7 @@ function showSupport(t){
  }
  $('pulseOffset').textContent=mid===null||outside?'':'+'+Math.round((mid-active[local][0])*1000)+' ms';
  $('verdict').textContent=message;
- showRate(score?.meter);
+ showRate(score?.meter,times.length);
  const bar=score?.bar;
  $('barSupport').textContent=bar?.beat?
   'Recurring accents · strongest on A beat '+bar.beat+' in '+bar.support+' of '+bar.cycles+' groups. Check beat one by ear.':

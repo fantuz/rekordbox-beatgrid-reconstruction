@@ -30,6 +30,34 @@ This runs the full 22 programs against each Recordbox baseline in CI. It require
 
 Successful repairs report `kick-recovery` and keep the first difference, both grids and scores for review. The timing preview still runs the candidate’s localization code. It takes its input from the corresponding release grid because the corrected Auto midpoints now fall between kicks.
 
+## Require onset timing recovery as well
+
+For the next Recordbox Auto change, pass both reusable workflow inputs
+`require_kick_recovery: true` and `require_onset_recovery: true`. The command-line
+equivalent is `--require-kick-recovery --require-onset-recovery`. The second
+option cannot run alone. Without it the original comparison policies apply.
+
+The combined check still requires all five kick recoveries above. The five
+short programs must now correct 330 early markers. The other 12 grids must
+still match exactly. The baseline identifies consecutive runs of at least
+12 grid rows that match consecutive reference beats 6–20 ms later. Each
+target must move within 5 ms of that same programmed attack.
+
+| Program | Historical markers | Required corrections | Unchanged markers |
+|---|---:|---:|---:|
+| Steady | 40 | 40 | 0 |
+| Fractional at 44.1 kHz | 32 | 32 | 0 |
+| Fractional at 48 kHz | 32 | 32 | 0 |
+| Tempo step | 117 | 116 | 1 |
+| Rest across the tempo step | 119 | 110 | 9 |
+
+The detector route, bar numbers, tempo fields and all 50 ms reference
+associations must stay fixed. The late step marker, the isolated early
+marker at the rest, and the eight unmatched rest markers stay untouched.
+A passing report records `kick-and-onset-recovery` and the five reference
+grids. The independent timing preview still uses the historical hi-hat
+grids. Beatgrid comparisons continue to require exact equality.
+
 ## Check the timing preview
 
 After the v0.11.3 comparison, run the following against the same current Recordbox checkout.

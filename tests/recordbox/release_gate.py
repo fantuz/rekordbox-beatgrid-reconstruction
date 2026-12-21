@@ -26,6 +26,52 @@ KICK_RECOVERY = {
 }
 
 
+# Reference beats, historical markers, matches within 50 ms and the
+# subset in uninterrupted runs of early hits. Keep transition rows exact.
+ONSET_RECOVERY = {
+    "steady": (40, 40, 40, 40),
+    "fractional-44100": (32, 32, 32, 32),
+    "fractional-48000": (32, 32, 32, 32),
+    "step": (117, 117, 117, 116),
+    "rest": (113, 119, 111, 110),
+}
+
+
+def check_onsets(name, pair):
+    """Validate individual hits. An aggregate gain could hide a lost beat."""
+    from compare import match
+
+    ref = pair["reference"]
+    old, new = pair["baseline"], pair["current"]
+    before, after = old["beats"], new["beats"]
+    pairs = match(ref, before, 50_000)
+    runs = []
+    for i, j, delta in pairs:
+        if -20_000 <= delta <= -6_000:
+            # A missing kick or an extra marker breaks a consecutive run.
+            if not runs or runs[-1][-1] != (i - 1, j - 1):
+                runs.append([])
+            runs[-1].append((i, j))
+    targets = {j: i for run in runs if len(run) >= 12 for i, j in run}
+    counts = (len(ref), len(before), len(pairs), len(targets))
+    if counts != ONSET_RECOVERY[name] or any(abs(d) <= 5000 for _, _, d in pairs):
+        raise ValueError(f"{name} historical onset offsets were not reproduced")
+    if old["route"] != new["route"] or "model_applied" not in new["route"]:
+        raise ValueError(f"{name} changed Auto model path")
+    if len(after) != len(before):
+        raise ValueError(f"{name} changed marker count")
+    for j, (a, b) in enumerate(zip(before, after, strict=True)):
+        if a[1:] != b[1:]:
+            raise ValueError(f"{name} changed bar number or tempo at marker {j}")
+        if j in targets:
+            if abs(b[0] - ref[targets[j]][0]) > 5000:
+                raise ValueError(f"{name} marker {j} missed its onset by more than 5 ms")
+        elif b != a:
+            raise ValueError(f"{name} changed protected marker {j}")
+    if [(i, j) for i, j, _ in match(ref, after, 50_000)] != [(i, j) for i, j, _ in pairs]:
+        raise ValueError(f"{name} changed the 50 ms alignment")
+
+
 def programs(recordbox, work, full):
     from compare import short_signals
     from programs import native_signals
@@ -85,10 +131,14 @@ def measure_pair(run, repeat, index):
     return dict(**data, identical=first is None, first_difference=first)
 
 
-def check_grids(cases, require_kick_recovery):
+def check_grids(cases, require_kick_recovery, require_onset_recovery=False):
     """Default to exact equality. An opted-in comparison must prove every repair."""
     changed = {name for name, pair in cases.items() if not pair["identical"]}
     expected = set(KICK_RECOVERY) if require_kick_recovery else set()
+    if require_onset_recovery:
+        if not require_kick_recovery:
+            raise ValueError("Onset recovery requires kick recovery")
+        expected.update(ONSET_RECOVERY)
     if changed != expected:
         raise ValueError(f"Unexpected changes: {sorted(changed - expected)}, "
                          f"missing recoveries: {sorted(expected - changed)}")
@@ -108,6 +158,10 @@ def check_grids(cases, require_kick_recovery):
             raise ValueError(f"{name} changed Auto model path")
         if any(a[1:] != b[1:] for a, b in zip(old["beats"][:kicks], new["beats"], strict=True)):
             raise ValueError(f"{name} changed bar numbers or tempos")
+    if require_onset_recovery:
+        for name in ONSET_RECOVERY:
+            check_onsets(name, cases[name])
+        return "kick-and-onset-recovery"
     return "kick-recovery"
 
 
@@ -135,6 +189,8 @@ def compare_pair(args, work, cases):
         print(name, flush=True)
         pair = measure_pair(run, args.repeat, index)
         pair.update(rate=rate, pcm_sha256=hashlib.sha256(pcm.tobytes()).hexdigest())
+        if args.require_onset_recovery and name in ONSET_RECOVERY:
+            pair["reference"] = ref
         for side in SIDES:
             data = pair[side]
             data["score"] = score_program(ref, data["beats"], hats)
@@ -165,9 +221,13 @@ def main():
     parser.add_argument("--recordbox", type=Path, required=True, help="current pinned Recordbox checkout")
     parser.add_argument("--full", action="store_true", help="all 22 programs instead of four")
     parser.add_argument("--require-kick-recovery", action="store_true",
-                        help="require five corrected Recordbox grids and exact equality on the other 17")
+                        help="require all five Recordbox kick recoveries on the full comparison")
+    parser.add_argument("--require-onset-recovery", action="store_true",
+                        help="also require measured onset corrections on the five short programs")
     parser.add_argument("--repeat", type=int, choices=range(1, 6), default=1)
     args = parser.parse_args()
+    if args.require_onset_recovery and not args.require_kick_recovery:
+        parser.error("--require-onset-recovery requires --require-kick-recovery")
     if args.require_kick_recovery:
         if args.project != "recordbox":
             parser.error("--require-kick-recovery is only for Recordbox Auto")
@@ -179,12 +239,13 @@ def main():
         os.environ.pop(name, None)
     report = dict(project=args.project, tag=args.tag, mode="auto", full=args.full,
                   repeat=args.repeat, require_kick_recovery=args.require_kick_recovery,
-                  status="incomplete", cases={})
+                  require_onset_recovery=args.require_onset_recovery, status="incomplete", cases={})
     try:
         with tempfile.TemporaryDirectory() as tmp:
             compare_pair(args, Path(tmp), report["cases"])
         report["status"] = "changed"
-        report["status"] = check_grids(report["cases"], args.require_kick_recovery)
+        report["status"] = check_grids(report["cases"], args.require_kick_recovery,
+                                       args.require_onset_recovery)
         print(f"Compared {len(report['cases'])} Auto grids against {args.tag}: {report['status']}.")
     finally:
         Path("release-gate.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

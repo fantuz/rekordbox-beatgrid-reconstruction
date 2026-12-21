@@ -12,8 +12,12 @@ from programs import native_signals
 def check(recordbox, data, work, *, release=False):
     if release:
         recovered = data.get("require_kick_recovery", False)
+        onsets = data.get("require_onset_recovery", False)
+        expected = "kick-recovery" if recovered else "identical"
+        if onsets:
+            expected = "kick-and-onset-recovery"
         if (data.get("project") != "recordbox" or data.get("mode") != "auto"
-                or data.get("status") != ("kick-recovery" if recovered else "identical")
+                or data.get("status") != expected or (onsets and not recovered)
                 or (recovered and not data.get("full"))):
             raise ValueError("Expected a passing Recordbox Auto release report")
         # Repaired Auto markers already sit on kicks. Exercise the current

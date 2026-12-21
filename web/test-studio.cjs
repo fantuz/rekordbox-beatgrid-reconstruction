@@ -44,6 +44,38 @@ async function run() {
     assert.equal(await page.textContent('#pulseOffset'),'+250 ms');
     assert.equal(await page.textContent('#rateVerdict'),'Attacks at current rate');
     assert.match(await page.textContent('#rateSupport'),/Current 120\.0 BPM \(100%\)/);
+    assert.match(await page.textContent('#rateSupport'),/8\/8 active pairs/);
+    // Exercise coverage explanations independently of the acoustic detector.
+    const states=await page.evaluate(()=>{
+      const sample={bpm:120,valid:8,active:8,half:0,current:0,double:0,preferred:0};
+      const read=(changes,markers=17)=>{
+        showRate({...sample,...changes},markers);
+        return [document.querySelector('#rateVerdict').textContent,
+                document.querySelector('#rateSupport').textContent,
+                document.body.scrollWidth<=innerWidth];
+      };
+      const result=[
+        read({bpm:0},2),read({bpm:0}),read({valid:3,active:3,current:3}),
+        read({active:1}),read({}),read({current:7}),read({current:7,half:1}),
+        read({half:8,preferred:1}),read({double:8,preferred:3})
+      ];
+      pulseIndex=null;
+      showSupport(now());
+      return result;
+    });
+    assert.deepEqual(states.map(row=>row[0]),[
+      'Need at least 3 markers','Needs steady spacing','Need 4 complete pairs',
+      'Need attacks in at least 4 pairs','No repeating attack pattern',
+      'Only some pairs support a rate','Pairs support different rates',
+      'Attacks at half rate','Attacks at double rate'
+    ]);
+    assert.equal(states[0][1],'');
+    assert.equal(states[1][1],'');
+    assert.match(states[3][1],/1\/8 active pairs/);
+    assert.doesNotMatch(states[3][1],/%/);
+    assert.match(states[5][1],/Current 120\.0 BPM \(88%\)/);
+    assert.ok(states.every(row=>row[2]));
+    assert.deepEqual(await save(),demo);
     // Exercise transport and export independently of the gap detector.
     await page.evaluate(()=>{
       tempoResult.review={spans:[{start:4,end:9,active:true,count:8}],extra:[4.5,5,5.5,6,6.5,7,7.5,8]};
@@ -99,6 +131,7 @@ async function run() {
     await page.waitForFunction(() => document.querySelector('#mode').value === 'beats');
     assert.ok(await page.isHidden('#gapReview'));
     assert.ok(await page.isHidden('#pulseRate'));
+    assert.equal(await page.textContent('#rateVerdict'),'');
     assert.equal(await page.textContent('#rateSupport'),'');
     assert.equal(await page.textContent('#barSupport'),'');
     const detected = await save();

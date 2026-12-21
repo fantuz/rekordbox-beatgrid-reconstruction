@@ -24,6 +24,14 @@ on:
       full:
         type: boolean
         default: false
+      require_kick_recovery:
+        description: Require five measured Recordbox Auto kick recoveries
+        type: boolean
+        default: false
+      require_onset_recovery:
+        description: Also require five measured Recordbox Auto onset corrections alongside kick recovery
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -147,10 +155,18 @@ jobs:
           PROJECT: ${{ matrix.project }}
           TAG: ${{ matrix.tag }}
           FULL: ${{ inputs.full }}
+          REQUIRE_KICKS: ${{ inputs.require_kick_recovery }}
+          REQUIRE_ONSETS: ${{ inputs.require_onset_recovery }}
         run: |
           python beatgrid/tests/recordbox/test_release_gate.py
           args=()
           if [[ "$FULL" == true ]]; then args+=(--full); fi
+          if [[ "$PROJECT" == recordbox && "$REQUIRE_KICKS" == true ]]; then
+            args+=(--require-kick-recovery)
+          fi
+          if [[ "$PROJECT" == recordbox && "$REQUIRE_ONSETS" == true ]]; then
+            args+=(--require-onset-recovery)
+          fi
           python beatgrid/tests/recordbox/release_gate.py --project "$PROJECT" --tag "$TAG" \
             --baseline baseline --recordbox current-rb "${args[@]}"
       - name: Check the candidate Recordbox timing estimate

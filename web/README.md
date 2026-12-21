@@ -65,6 +65,23 @@ It checks both wrong choices and how often the scorer withholds a choice.
 Pitched bass lines can still resemble kicks. Listen before making edits.
 Marker-only and streamed tracks allow click preview without audio scores.
 
+### Offbeat bass during analysis
+
+A loud bass note between kicks can dominate the initial attack sequence.
+During **Analyse tempo**, Studio checks the other phase in blocks of 8–16
+intervals. It moves to the quieter attacks only if at least 75% of *each*
+block both vote for the midpoint and have less bass power there in the
+first 32 ms. The final block overlaps if needed. This extra check uses the
+same pitch-sensitive comparison as the pulse panel.
+
+The scan must also find a bass attack near every midpoint, within 10% of a
+beat and at most 40 ms away. Studio checks for actual attacks just before
+and after the sequence as well. Missing interior attacks, conflicting
+sections or long gaps keep the original chain. The scan never fills a rest
+with calculated timestamps. Pitched notes can still resemble kicks, so
+listen to both click positions. Manual grids, imported grids and the A/B
+preview controls are unchanged.
+
 ### Check gaps after a scan
 
 The current source build adds **Next gap** for an adaptive grid with breaks longer than 1.5 seconds. The review skips a quarter second next to the bordering beats and looks for at least half a second above −55 dBFS in 10 ms frames. Quiet breaks and audio without a steady pulse remain available for inspection. A scan that finds no usable grid still falls back to manual review.
@@ -76,6 +93,10 @@ The current source build adds **Next gap** for an adaptive grid with breaks long
 **Pulse rate** checks how often similar attacks recur. At a local 120 BPM the candidates are 60, 120 and 240 BPM. The B click is still a shift by half a beat at the original rate.
 
 Each pair of grid intervals supplies four positions, two markers and their midpoints. A single recurring hit in the same slot can support half rate. Alternating hits support the current rate. Four comparable attacks support double rate. A second check uses sharp broadband onsets when the bass pattern is sparse. Repeated hi-hats, contrasting timbres and unbalanced levels can suppress a vote. The percentages show pattern support after these checks, including quiet pairs in the denominator. Only rates from about 54.5 to 240 BPM are evaluated. A rate hint requires support from every complete pair, with at least four pairs available. The scores measure repeated attacks. Even 100% support cannot establish the musical tempo. Gaps, unstable intervals and missing evidence can suppress the suggestion.
+
+The panel shows how many complete pairs contain an attack. For example, **6/8 active pairs** means that the detector found an attack in six of eight pairs. Percentages still use all eight pairs. With fewer than four complete or active pairs the panel withholds percentages. Uneven spacing can prevent a rate estimate altogether.
+
+When there is enough audio, the panel distinguishes no repeating pattern, partial support for one rate and pairs supporting different rates. Even seven agreeing pairs out of eight leave the choice open. Try a steadier passage or listen across the change. The review keeps the same window and never moves markers.
 
 A kick played every other beat, regular bass subdivisions and syncopation can all suggest a different rate from the intended tempo. Listen across several phrases before adjusting the grid. The panel never applies a tempo change.
 

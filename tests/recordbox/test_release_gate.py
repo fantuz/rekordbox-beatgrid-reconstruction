@@ -4,7 +4,8 @@ import struct
 import tempfile
 import unittest
 
-from release_gate import measure_pair, python_auto
+from compare import score_program
+from release_gate import KICK_RECOVERY, check_grids, measure_pair, python_auto
 
 
 GRID = [(150_000, 1, 12_000), (650_000, 2, 12_000)]
@@ -71,6 +72,63 @@ def analyze_file(path, mode):
         routes = iter(([], [], ["fallback"], []))
         with self.assertRaises(ValueError):
             measure_pair(lambda _: (GRID, next(routes), 10), 2, 0)
+
+
+class KickRecovery(unittest.TestCase):
+    def grids(self, *, old_time=None, first=None, size_delta=0):
+        # Each control starts with one extrapolated marker before the hats.
+        cases = {"steady": dict(identical=True)}
+        for name, (kicks, hats) in KICK_RECOVERY.items():
+            ref = [(250_000 + 500_000 * i, i % 4 + 1, 12_000) for i in range(kicks)]
+            hat_times = [(500_000 * (i + 1),) for i in range(hats)]
+            old = [(500_000 * i, i % 4 + 1, 12_000) for i in range(hats + 1)]
+            new = [(t + 5000, bar, bpm) for t, bar, bpm in ref]
+            if name == "rb1-120-126":
+                if old_time is not None:
+                    old[1] = (old_time, 2, 12_000)
+                if first is not None:
+                    new[0] = first
+                if size_delta < 0:
+                    new.pop()
+                elif size_delta > 0:
+                    new.append((new[-1][0] + 500_000, 1, 12_000))
+            pair = measure_pair(lambda side: (old if side == "baseline" else new,
+                                              ["model_applied"], 10), 1, 0)
+            for side in ("baseline", "current"):
+                pair[side]["score"] = score_program(ref, pair[side]["beats"], hat_times)
+            cases[name] = pair
+        return cases
+
+    def test_opt_in_is_exclusive_and_requires_every_recovery(self):
+        cases = self.grids()
+        self.assertEqual(check_grids(cases, True), "kick-recovery")
+        with self.assertRaisesRegex(ValueError, "Unexpected changes"):
+            check_grids(cases, False)
+        cases["steady"]["identical"] = False
+        with self.assertRaisesRegex(ValueError, "steady"):
+            check_grids(cases, True)
+        cases["steady"]["identical"] = True
+        cases["gradual"]["identical"] = True
+        with self.assertRaisesRegex(ValueError, "gradual"):
+            check_grids(cases, True)
+        self.assertEqual(check_grids({"steady": cases["steady"]}, False), "identical")
+
+    def test_rejects_almost_correct_repairs(self):
+        for change in (dict(size_delta=-1), dict(size_delta=1),
+                       dict(first=(255_001, 1, 12_000)), dict(first=(500_000, 1, 12_000)),
+                       dict(first=(255_000, 3, 12_000)), dict(first=(255_000, 1, 12_001))):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "rb1-120-126"):
+                check_grids(self.grids(**change), True)
+
+    def test_rejects_different_baseline_or_fallback(self):
+        for time in (250_000, 550_001):
+            cases = self.grids(old_time=time)
+            with self.subTest(time=time), self.assertRaisesRegex(ValueError, "historical"):
+                check_grids(cases, True)
+        cases = self.grids()
+        cases["loud-hats"]["current"]["route"] = ["fallback"]
+        with self.assertRaisesRegex(ValueError, "model path"):
+            check_grids(cases, True)
 
 
 if __name__ == "__main__":

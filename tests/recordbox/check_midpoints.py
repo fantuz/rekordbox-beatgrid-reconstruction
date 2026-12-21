@@ -11,11 +11,14 @@ from programs import native_signals
 
 def check(recordbox, data, work, *, release=False):
     if release:
+        recovered = data.get("require_kick_recovery", False)
         if (data.get("project") != "recordbox" or data.get("mode") != "auto"
-                or data.get("status") != "identical"):
+                or data.get("status") != ("kick-recovery" if recovered else "identical")
+                or (recovered and not data.get("full"))):
             raise ValueError("Expected a passing Recordbox Auto release report")
-        # Auto shares Dynamic's half-beat offset on rb1 and rb2. On rb8
-        # they follow different pulses, so only Dynamic is a timing control.
+        # Repaired Auto markers already sit on kicks. Exercise the current
+        # B estimator on the historical offbeats, keeping the same targets.
+        side = "baseline" if recovered else "current"
         indices = [1, 2] if data["full"] else [1]
         cases = data["cases"]
     else:
@@ -29,7 +32,7 @@ def check(recordbox, data, work, *, release=False):
         if release:
             digest = hashlib.sha256(pcm.astype("<f4", copy=False).tobytes()).hexdigest()
             matches = case["pcm_sha256"] == digest
-            rows = case["current"]["beats"]
+            rows = case[side]["beats"]
         else:
             matches = case["reference"] == list(map(list, ref))
             rows = case["results"]["rb-dynamic"]["beats"]
@@ -55,7 +58,7 @@ if __name__ == "__main__":
     parser.add_argument("recordbox", type=Path)
     parser.add_argument("comparison", type=Path)
     parser.add_argument("--release", action="store_true",
-                        help="check the current Auto grid in a Recordbox release-gate.json")
+                        help="check B localization on the offbeat Auto controls in release-gate.json")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         check(args.recordbox.resolve(), json.loads(args.comparison.read_text()), Path(folder),

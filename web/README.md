@@ -65,6 +65,23 @@ It checks both wrong choices and how often the scorer withholds a choice.
 Pitched bass lines can still resemble kicks. Listen before making edits.
 Marker-only and streamed tracks allow click preview without audio scores.
 
+### Offbeat bass during analysis
+
+A loud bass note between kicks can dominate the initial attack sequence.
+During **Analyse tempo**, Studio checks the other phase in blocks of 8–16
+intervals. It moves to the quieter attacks only if at least 75% of *each*
+block both vote for the midpoint and have less bass power there in the
+first 32 ms. The final block overlaps if needed. This extra check uses the
+same pitch-sensitive comparison as the pulse panel.
+
+The scan must also find a bass attack near every midpoint, within 10% of a
+beat and at most 40 ms away. Studio checks for actual attacks just before
+and after the sequence as well. Missing interior attacks, conflicting
+sections or long gaps keep the original chain. The scan never fills a rest
+with calculated timestamps. Pitched notes can still resemble kicks, so
+listen to both click positions. Manual grids, imported grids and the A/B
+preview controls are unchanged.
+
 ### Check gaps after a scan
 
 The current source build adds **Next gap** for an adaptive grid with breaks longer than 1.5 seconds. The review skips a quarter second next to the bordering beats and looks for at least half a second above −55 dBFS in 10 ms frames. Quiet breaks and audio without a steady pulse remain available for inspection. A scan that finds no usable grid still falls back to manual review.

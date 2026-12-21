@@ -41,6 +41,16 @@ class Midpoints(unittest.TestCase):
         self.assertEqual(self.run_check(report()), [1])
         self.assertEqual(self.run_check(report(full=True)), [1, 2])
 
+    def test_recovery_exercises_historical_midpoints_with_current_estimator(self):
+        data = dict(report(full=True), require_kick_recovery=True, status="kick-recovery")
+        for case in data["cases"].values():
+            case["baseline"] = case["current"]
+            case["current"] = dict(beats=REF)
+        self.assertEqual(self.run_check(data), [1, 2])
+        for override in (dict(status="identical"), dict(full=False), dict(require_kick_recovery=False)):
+            with self.subTest(override=override), self.assertRaisesRegex(ValueError, "Recordbox Auto"):
+                self.run_check({**data, **override})
+
     def test_dynamic_retains_its_own_controls(self):
         data = {"rb8-sample": dict(rate=44_100, reference=list(map(list, REF)),
                                    results={"rb-dynamic": dict(beats=BEATS)})}

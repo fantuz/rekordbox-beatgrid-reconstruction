@@ -94,6 +94,69 @@ async function checkEdits(test, channel, engine) {
   }
 }
 
+// A loud note halfway between quieter kicks can win a purely level-based
+// track. Move the kicks before and after the first note to test both edges.
+async function checkOffbeatBass(engine) {
+  for (const rate of [8000, 24000, 44100, 48000]) {
+    for (const phase of [0, 1]) {
+      const period = 60 / (phase ? 120 : 133);
+      const pcm = new Float32Array(rate * 19), kicks = [], bass = [];
+      function add(t, level, sweep) {
+        const start = Math.round(t*rate);
+        for (let j = 0; j < .15 * rate; ++j) {
+          const s = j/rate;
+          const cycles = sweep ? 60*s + 1.4*(1-Math.exp(-s/.015)) : 80*s;
+          pcm[start+j] += level * Math.sin(2*Math.PI*cycles) * Math.exp(-s/(sweep ? .05 : .1));
+        }
+      }
+      for (let i = 0; i < 34; i++) {
+        // Include a quarter-beat edit at 120 BPM. Notes straddling the
+        // edit remain halfway between the two surrounding kicks.
+        const shift = phase && i >= 20 ? period/4 : 0;
+        kicks.push(.85 + i*period + phase*period/2 + shift);
+      }
+      for (let i = 0; i < kicks.length; i++) {
+        const neighbour = phase ? (kicks[i-1] ?? kicks[i]-period) : (kicks[i+1] ?? kicks[i]+period);
+        bass.push((kicks[i]+neighbour)/2);
+      }
+      const scan = async () => (await scanTempo(pcm, rate, engine, ()=>{})).rows;
+      const check = (rows, targets) => {
+        assert.equal(rows.length, targets.length);
+        rows.forEach(([time, label], i) => {
+          assert.ok(Math.abs(time - targets[i]) <= .005);
+          assert.equal(label, i%4 + 1);
+        });
+      };
+      for (const t of bass) add(t, .78, false);
+      const initial = await scan();
+      check(initial, bass);
+      // A single hole leaves a convincing majority of midpoint votes.
+      // Do not fill the missing kick or switch half of the grid.
+      kicks.forEach((t,i) => { if (i !== 13) add(t, .18, true); });
+      assert.deepEqual(await scan(), initial);
+      add(kicks[13], .18, true);
+      check(await scan(), kicks);
+
+      // An isolated attack at the other edge has no bass energy.
+      const edge = Math.round((phase ? kicks[0]-period : kicks.at(-1)+period)*rate);
+      for (let j = 0; j < .05*rate; ++j) pcm[edge+j] = .14*Math.sin(4000*Math.PI*j/rate);
+      check(await scan(), kicks);
+
+      // No pitch contrast. Retain the original bass train.
+      pcm.fill(0);
+      for (const t of bass) add(t, .78, false);
+      for (const t of kicks) add(t, .18, false);
+      assert.deepEqual(await scan(), initial);
+
+      // A short burst of evidence must leave the rest of the grid intact.
+      pcm.fill(0);
+      for (const t of bass) add(t, .78, false);
+      kicks.forEach((t,i) => add(t, .18, i < 20));
+      assert.deepEqual(await scan(), initial);
+    }
+  }
+}
+
 async function run() {
   const input = JSON.parse(fs.readFileSync(0,'utf8'));
   const bytes = fs.readFileSync(input.wasm);
@@ -140,6 +203,7 @@ async function run() {
     assert.throws(()=>engine.compare(pcm,rate,[1,1]));
     assert.throws(()=>engine.compare(pcm,rate,times.concat([10])));
   }
+  await checkOffbeatBass(engine);
   for (const test of input.scans) {
     const raw = fs.readFileSync(test.file);
     const channel = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);

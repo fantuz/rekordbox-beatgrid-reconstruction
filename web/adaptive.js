@@ -223,6 +223,91 @@ function repeatedSound(run, channel, rate, lo) {
   return matches*4 >= (sounds.length-2)*3;
 }
 
+// Mean square of 2 ms averages over the first 32 ms of an attack.
+// Reject bright transients, including unrelated hi-hats at the edges.
+function bassPower(channel, rate, time) {
+  if (time < 0 || (time + .032)*rate > channel.length) return 0;
+  const start = Math.round(time*rate);
+  let left = start, low = 0, total = 0;
+  for (let k = 1; k <= 16; ++k) {
+    const right = Math.round((time + k/500)*rate);
+    let sum = 0;
+    for (let i = left; i < right; ++i) {
+      sum += channel[i];
+      total += channel[i] ** 2;
+    }
+    low += (sum/(right-left)) ** 2;
+    left = right;
+  }
+  low /= 16;
+  return low > .2 * total/(left-start) ? low : 0;
+}
+
+// Search within 10% of a beat, capped at 40 ms. Compare adjacent 8 ms
+// windows of 2 ms averages and keep the sharpest rise above the floor.
+function bassOnset(channel, rate, target, step) {
+  const radius = Math.min(20, Math.floor(step * 50));
+  const power = new Float64Array(2*radius + 9);
+  const start = target - (radius+4)/500;
+  if (start < 0 || (start + (power.length-1)/500)*rate > channel.length) return null;
+  let left = Math.round(start*rate);
+  for (let k = 1; k < power.length; ++k) {
+    const right = Math.round((start+k/500)*rate);
+    let sum = 0;
+    for (let i = left; i < right; ++i) sum += channel[i];
+    power[k] = power[k-1] + (sum/(right-left)) ** 2;
+    left = right;
+  }
+  let best = null, rise = 0;
+  for (let k = 4; k+4 < power.length; ++k) {
+    const before = power[k] - power[k-4], after = power[k+4] - power[k];
+    if (after > Math.max(4e-6, 3*before) && after - before > rise) {
+      rise = after - before;
+      best = start + k/500;
+    }
+  }
+  if (best === null) return null;
+  const level = bassPower(channel, rate, best);
+  return level ? {time: best, level} : null;
+}
+
+// A louder offbeat bass line can win the initial attack chain. Require the
+// pitch-aware reviewer to favor *quieter* midpoint attacks in every block.
+// A strong vote for a louder subdivision alone cannot switch the grid.
+function checkOffbeat(rows, channel, rate, engine) {
+  const times = rows.map(row => row[0]);
+  const count = times.length - 1;
+  if (count < 8) return rows;
+  const mid = [], size = Math.min(count, 16);
+  for (let i = 0; i < count; i += size) {
+    // Overlap the last block to give short tails a complete review.
+    const start = Math.min(i, count - size);
+    const evidence = engine.compare(channel, rate, times.slice(start, start + size + 1));
+    if (!evidence.ready || evidence.b * 4 < 3 * size) return rows;
+    let support = 0;
+    for (let j = 0; j < size; ++j) {
+      const k = start + j, step = times[k+1] - times[k];
+      if (step < .25 || step > 1.1) return rows;
+      mid[k] ??= bassOnset(channel, rate, times[k] + step/2, step);
+      if (!mid[k]) return rows;
+      if (evidence.votes[j] === 2 && mid[k].level < bassPower(channel, rate, times[k])) ++support;
+    }
+    if (support * 4 < 3 * size) return rows;
+  }
+
+  // The first and last kicks may flank the bass train. Never extrapolate.
+  const first = times[1] - times[0], last = times.at(-1) - times.at(-2);
+  const before = bassOnset(channel, rate, times[0] - first/2, first);
+  const after = bassOnset(channel, rate, times.at(-1) + last/2, last);
+  if (before) mid.unshift(before);
+  if (after) mid.push(after);
+  for (let i = 1; i < mid.length; ++i) {
+    const step = mid[i].time - mid[i-1].time;
+    if (step < .25 || step > 1.1) return rows;
+  }
+  return mid.map((hit,i) => [hit.time, i % 4 + 1]);
+}
+
 async function scanTempo(channel, rate, engine, report) {
   const hits = [], periods = [];
   let elapsed = performance.now();
@@ -243,7 +328,7 @@ async function scanTempo(channel, rate, engine, report) {
   const covered = seconds < 8 ? 0 : Math.floor((seconds - 8) / 4) * 4 + 6;
   const tail = engine.pulse(channel.subarray(offset), rate);
   collectAttacks(hits, tail, offset / rate, covered, seconds);
-  const rows = trackAttacks(hits);
+  const rows = checkOffbeat(trackAttacks(hits), channel, rate, engine);
   const tempos = engine.tempos(rows.map(row => row[0]));
   const review = gapReview(channel, rate, rows);
   return {rows, tempos, recommendation: engine.mode(periods), strong: periods.length, review};

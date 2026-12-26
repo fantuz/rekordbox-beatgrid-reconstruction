@@ -1,6 +1,6 @@
 # Beatgrid Studio
 
-**[Download Studio v0.1.1](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.1/beatgrid-studio-v0.1.1.zip)** · [Latest release](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest)
+**[Download Studio v0.2.0](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.2.0/beatgrid-studio-v0.2.0.zip)** · [Latest release](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest)
 
 Extract the ZIP and open `index.html` in a modern browser. Select **120 → 100 demo** and press **Play**. Playback, analysis and export run on the device. The page embeds its WebAssembly module and requires no web server, network requests, microphone or account.
 
@@ -31,10 +31,9 @@ Open `web/dist/index.html`. The checked-in `studio.html` is a template. The buil
 
 ### Compare two pulse positions
 
-Use a build from `main` for **Pulse confidence**. The v0.1.1 ZIP predates this
-feature. Play the **120 → 100 demo** and switch the click between **A · Current
-grid** and **B · Half-beat later**. B uses the midpoint of each adjacent pair
-of beats. Look for dashed aqua markers at +250 ms in the first section and
+To try **Pulse confidence**, play the **120 → 100 demo** and switch
+the click between **A · Current grid** and **B · Half-beat later**.
+B uses the midpoint of each adjacent pair of beats. Look for dashed aqua markers at +250 ms in the first section and
 +300 ms after the change. A stays numbered. Only the click and overlay change.
 Switching sources or editing the grid resets the preview to A. Loops, bar
 labels and JSON exports always use the original grid.
@@ -84,7 +83,7 @@ preview controls are unchanged.
 
 ### Check gaps after a scan
 
-The current source build adds **Next gap** for an adaptive grid with breaks longer than 1.5 seconds. The review skips a quarter second next to the bordering beats and looks for at least half a second above −55 dBFS in 10 ms frames. Quiet breaks and audio without a steady pulse remain available for inspection. A scan that finds no usable grid still falls back to manual review.
+Use **Next gap** to inspect breaks longer than 1.5 seconds in an adaptive grid. The review skips a quarter second next to the bordering beats and looks for at least half a second above −55 dBFS in 10 ms frames. Quiet breaks and audio without a steady pulse remain available for inspection. A scan that finds no usable grid still falls back to manual review.
 
 **Preview extra clicks** appears when the separate pass finds a steady sequence of rising attacks in a gap. Ten or more attacks must follow a tight local clock. Runs with at least eight attacks can also qualify if their low-frequency waveforms repeat. Each amber mark corresponds to a measured attack. Listen for subdivisions, speech and misleading patterns. The preview gives no bar numbers and leaves the normal beat count, tempo curve, loops and JSON untouched. Select A or B, edit the grid or start a beat loop to clear it.
 

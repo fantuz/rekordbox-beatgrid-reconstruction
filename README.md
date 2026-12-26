@@ -23,12 +23,12 @@ automatic beat-grid analysis.
 
 ## Downloads
 
-| Download v0.1.1 | Getting started |
+| Download v0.2.0 | Getting started |
 | --- | --- |
-| **[Beatgrid Studio ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.1/beatgrid-studio-v0.1.1.zip)** | Extract the ZIP and open `index.html` in your browser. Choose **120 → 100 demo** and press **Play**. |
-| **[Python detector and models ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.1/beatgrid-python-v0.1.1.zip)** | For neural beat and downbeat detection, follow the [setup instructions](#usage). Requires Python 3.11+, FFmpeg and ffprobe. |
+| **[Beatgrid Studio ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.2.0/beatgrid-studio-v0.2.0.zip)** | Extract the ZIP and open `index.html` in your browser. Choose **120 → 100 demo** and press **Play**. |
+| **[Python detector and models ZIP](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.2.0/beatgrid-python-v0.2.0.zip)** | For neural beat and downbeat detection, follow the [setup instructions](#usage). Requires Python 3.11+, FFmpeg and ffprobe. |
 
-[Latest release](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest) · [v0.1.1 checksums](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.1.1/SHA256SUMS) · [Model license](models/LICENSE-CC-BY-NC-SA-4.0.txt)
+[Latest release](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest) · [v0.2.0 checksums](https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/download/v0.2.0/SHA256SUMS) · [Model license](models/LICENSE-CC-BY-NC-SA-4.0.txt)
 
 ## How it works
 
@@ -49,6 +49,13 @@ guide](web/README.md) include a WebAssembly port of the pulse estimate, tempo
 change test and local tempo labels. For full neural detection, run the Python
 CLI below and import its JSON into Studio. Both [downloads](#downloads) work
 offline once installed.
+
+In v0.2.0, play **120 → 100 demo** and switch from **A · Current grid**
+to **B · Half-beat later**. Listen for the click to move by 250 ms at
+120 BPM and 300 ms at 100 BPM. The numbered markers and exported grid
+stay in place. Use **Pulse rate** to compare half, current and double
+tempo, or **Next gap** to inspect a break in an adaptive scan.
+[Studio listening guide](web/README.md#compare-estimates)
 
 ## What rekordbox does
 
@@ -136,9 +143,8 @@ paired sections and reports preroll. [Reference diagnostics and public test pair
 
 ### Check four-beat accents
 
-Use the Python source from `main` for this experiment. The v0.1.1 ZIP
-predates this option. When beat times sound right but the click accents
-the wrong beat, try
+When beat times sound right but the click accents the wrong beat, try
+the experimental bar check included in the [Python ZIP](#downloads).
 
 ```sh
 python detect.py track.wav --mode auto --grid --refine-bars --json accents.json
@@ -159,7 +165,7 @@ and compare with a separate report without the flag.
 
 ### Check for a grid following hi-hats or the wrong tempo
 
-The Python source on `main` includes a second experiment for drum-led music.
+The [Python ZIP](#downloads) includes a second experimental check for drum-led music.
 
 ```sh
 python detect.py track.wav --mode dynamic --grid --refine-pulses --json pulse.json
@@ -174,7 +180,10 @@ indices refer to the original grid, with an exclusive stop. A true
 `review_bars` flags a pulse correction whose bar positions need checking.
 
 The fitted `grid.beats` can change in time, count, tempo and bar labels.
-The top-level `beats` still holds the detector's observations. Add
+The top-level `beats` still holds the detector's observations. After a
+pulse correction, read the updated beats directly. The corrected grid omits
+`period_seconds`, `matched_attacks`, `half_beat` and `median_local_bpm` because
+they describe the original fit. Add
 `--refine-bars` to vote on the resulting grid. Both flags also work with
 `tests/verify_exact.py`. Keep a separate baseline without either flag.
 

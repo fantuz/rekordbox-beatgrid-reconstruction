@@ -22,6 +22,9 @@ async function run() {
     await page.goto(pathToFileURL(process.argv[2]).href);
     const star = page.getByRole('link', {name: 'Star on GitHub', exact: true});
     assert.equal(await star.getAttribute('href'), 'https://github.com/fantuz/rekordbox-beatgrid-reconstruction');
+    const release = page.getByRole('link', {name: 'Stable release ↗', exact: true});
+    assert.equal(await release.getAttribute('href'), 'https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest');
+    assert.equal((await release.boundingBox()).y, (await star.boundingBox()).y);
     const follow = page.locator('nav a[href="https://github.com/fantuz"]');
     assert.equal(await follow.innerText(), 'Follow me ↗');
     assert.equal((await star.boundingBox()).y, (await follow.boundingBox()).y);

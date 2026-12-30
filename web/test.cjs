@@ -157,6 +157,49 @@ async function checkOffbeatBass(engine) {
   }
 }
 
+// Issue #33 with uneven levels and a changing tempo: kicks vary from .12 to
+// .24 and the midpoint bass from .62 to .9 through a step from 124 to 130 BPM
+// and a ramp from 122 to 132 BPM. Count every kick and reject extra markers.
+async function checkOffbeatBassVariation(engine) {
+  const kickLevel = i => [.14, .22, .17, .24, .12, .2][i % 6];
+  const bassLevel = i => [.62, .9, .74, .82, .68][i % 5];
+  for (const rate of [8000, 24000, 44100, 48000]) {
+    for (const kind of ['step', 'ramp']) {
+      const kicks = [];
+      for (let i = 0, t = .85; i < 40; i++) {
+        kicks.push(t);
+        t += 60 / (kind === 'step' ? (i < 18 ? 124 : 130) : 122 + 10*i/39);
+      }
+      const bass = kicks.slice(0, -1).map((t, i) => (t + kicks[i+1]) / 2);
+      const pcm = new Float32Array(Math.ceil((kicks.at(-1) + 2) * rate));
+      function add(t, level, sweep) {
+        const start = Math.round(t*rate);
+        for (let j = 0; j < .15 * rate; ++j) {
+          const s = j/rate;
+          const cycles = sweep ? 60*s + 1.4*(1-Math.exp(-s/.015)) : 80*s;
+          pcm[start+j] += level * Math.sin(2*Math.PI*cycles) * Math.exp(-s/(sweep ? .05 : .1));
+        }
+      }
+      const scan = async () => (await scanTempo(pcm, rate, engine, ()=>{})).rows;
+      const label = rate+' Hz '+kind;
+      bass.forEach((t, i) => add(t, bassLevel(i), false));
+      const initial = await scan();
+      kicks.forEach((t, i) => add(t, kickLevel(i), true));
+      const rows = await scan();
+      assert.equal(rows.length, kicks.length, label+' markers');
+      rows.forEach(([time, bar], i) => {
+        assert.ok(Math.abs(time - kicks[i]) <= .005, label+' kick '+i+' at '+time);
+        assert.equal(bar, i%4 + 1, label+' bar');
+      });
+      // Without a falling pitch the louder bass train stays.
+      pcm.fill(0);
+      bass.forEach((t, i) => add(t, bassLevel(i), false));
+      kicks.forEach((t, i) => add(t, kickLevel(i), false));
+      assert.deepEqual(await scan(), initial, label+' without pitch contrast');
+    }
+  }
+}
+
 async function run() {
   const input = JSON.parse(fs.readFileSync(0,'utf8'));
   const bytes = fs.readFileSync(input.wasm);
@@ -204,6 +247,7 @@ async function run() {
     assert.throws(()=>engine.compare(pcm,rate,times.concat([10])));
   }
   await checkOffbeatBass(engine);
+  await checkOffbeatBassVariation(engine);
   for (const test of input.scans) {
     const raw = fs.readFileSync(test.file);
     const channel = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);

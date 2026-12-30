@@ -81,6 +81,12 @@ with calculated timestamps. Pitched notes can still resemble kicks, so
 listen to both click positions. Manual grids, imported grids and the A/B
 preview controls are unchanged.
 
+`python web/test.py` checks this at 8 to 48 kHz on steady 120 and 133 BPM
+programs with a quarter-beat edit, and on programs with uneven kick and bass
+levels through a step from 124 to 130 BPM and a ramp from 122 to 132 BPM. It
+requires every kick within 5 ms with no extra markers, and keeps the bass
+train when the kicks lack a falling pitch.
+
 ### Check gaps after a scan
 
 Use **Next gap** to inspect breaks longer than 1.5 seconds in an adaptive grid. The review skips a quarter second next to the bordering beats and looks for at least half a second above −55 dBFS in 10 ms frames. Quiet breaks and audio without a steady pulse remain available for inspection. A scan that finds no usable grid still falls back to manual review.
@@ -117,6 +123,43 @@ python detect.py track.mp3 --mode dynamic --grid --json beats.json
 ```
 
 The browser export includes displayed beat times in seconds and beat positions in the bar. The adaptive and labelled fitted views also include grid timestamps in microseconds and tempo labels in hundredths of a BPM. Exported timestamps follow the browser's playback timeline.
+
+## Long audio files and detector JSON
+
+Audio and JSON stay in the browser. Studio uploads nothing and has no fixed
+audio file-size limit. The timeline accepts tracks from 0.1 seconds up to 12
+hours, depending on browser and codec support.
+
+| Track | What Studio does |
+| --- | --- |
+| Decodable, up to 15 minutes and 80 MiB | Decodes the whole file, draws the waveform and estimates a local grid. **Analyse tempo** is available from 8 seconds and up to 192 kHz. |
+| Longer or larger standard PCM WAV | Streams playback and reads the file in blocks of up to 2 MiB, drawing the waveform as it goes. The local grid comes from the first 90 seconds of the first channel. |
+| Longer or larger in any other format | Streams playback without a waveform. Tap the tempo or import detector JSON. |
+
+The streamed WAV path accepts 8-, 16-, 24- and 32-bit integer or 32-bit float
+PCM, including `WAVE_FORMAT_EXTENSIBLE`, at 8 to 384 kHz. The `fmt ` and `data`
+headers must lie in the first 64 KiB and the data length must agree with the
+duration the browser reports. Streamed tracks have no **Analyse tempo** scan and
+no audio scores in the pulse panels, so use the Python detector for them.
+
+To compare detector output, open the matching audio first, then **Import JSON**
+from the [Python detector](../README.md#usage):
+
+```sh
+python detect.py track.mp3 --model model8 --grid --json beats.json
+```
+
+**Detected beats** plays the top-level observations. **Fitted grid** plays
+`grid.beats` and shows a tempo curve when every row has an integer centi-BPM.
+Import accepts files up to 32 MiB with 300,000 beats per list. `beats` needs at
+least two `[seconds, beat]` pairs in increasing order, with beat numbers 1 to 4.
+Without audio the markers play against the click alone. Studio warns when the
+JSON duration differs from the open track and shows only the markers inside it.
+
+The [live page](https://fantuz.github.io/rekordbox-beatgrid-reconstruction/)
+is the `index.html` on the separate `gh-pages` branch. A merge to `main` does
+not update the live page. Publish a tested build as described in
+[Build and verify](#build-and-verify).
 
 ## Scope of the port
 

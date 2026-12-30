@@ -1,7 +1,10 @@
 name: Beatgrid checks
 
 on:
+  # Draft pull requests run the Linux and Windows x86_64 jobs and skip macOS
+  # and ARM runners. Marking a pull request ready for review runs them all.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   merge_group:
@@ -19,6 +22,8 @@ jobs:
     name: Build source archive
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      platforms: ${{ steps.platforms.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,23 +36,28 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      # A job-level condition cannot read the matrix, so leave draft-only
+      # exclusions out of the matrix instead of starting a runner that skips.
+      - name: Choose test platforms
+        id: platforms
+        env:
+          DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
+        run: |
+          filter=.
+          if [[ "$DRAFT" == true ]]; then
+            filter='map(select(.os | test("^macos-|arm"; "i") | not))'
+          fi
+          matrix=$(jq -c "{include: $filter}" .github/test-platforms.json)
+          echo "Test platforms: $matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   test:
     needs: source
     name: ${{ matrix.os }} / Python ${{ matrix.python }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            python: '3.11'
-            numpy: numpy==1.26.0
-          - os: windows-2022
-            python: '3.13'
-            numpy: numpy>=2
-          - os: macos-15-intel
-            python: '3.14'
-            numpy: numpy>=2
+      # .github/test-platforms.json lists every platform.
+      matrix: ${{ fromJSON(needs.source.outputs.platforms) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:

@@ -5,16 +5,20 @@
   <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest"><img src="https://img.shields.io/github/v/release/fantuz/rekordbox-beatgrid-reconstruction?label=Download&amp;color=238636" alt="Download the latest release" height="20"></a>
   <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/beatgrid-checks.yml?query=branch%3Amain"><img src="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/beatgrid-checks.yml/badge.svg?branch=main" alt="Beatgrid checks on main" height="20"></a>
   <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/compare-recordbox.yml?query=branch%3Amain"><img src="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/compare-recordbox.yml/badge.svg?branch=main" alt="Latest Recordbox grid comparison on main" height="20"></a>
+  <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/grid-regression.yml?query=branch%3Amain"><img src="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/grid-regression.yml/badge.svg?branch=main" alt="Latest Auto grid regression on main" height="20"></a>
   <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/github-code-scanning/codeql?query=branch%3Amain"><img src="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/actions/workflows/github-code-scanning/codeql/badge.svg?branch=main" alt="CodeQL analysis on main" height="20"></a>
   <br>
   <a href="#usage"><img src="https://img.shields.io/badge/Python-3.11%2B-3776ab?logo=python&amp;logoColor=white" alt="Python 3.11 or newer" height="20"></a>
+  <a href=".github/workflows/beatgrid-checks.yml"><img src="https://img.shields.io/badge/CI-Python%203.11%20%7C%203.13%20%7C%203.14-3776ab" alt="CI tests Python 3.11, 3.13 and 3.14" height="20"></a>
   <a href="#reproducing-the-checks"><img src="https://img.shields.io/badge/tested-Linux%20%7C%20macOS%20%7C%20Windows-507269" alt="Tested on Linux, macOS and Windows" height="20"></a>
   <a href="https://fantuz.github.io/rekordbox-beatgrid-reconstruction/"><img src="https://img.shields.io/badge/Beatgrid%20Studio-open%20demo-72509a" alt="Open Beatgrid Studio in the browser" height="20"></a>
   <a href="#compare-saved-grids-with-prolink"><img src="https://img.shields.io/badge/Prolink-offline%20comparison-365aa2" alt="Compare saved beat grids with Prolink offline" height="20"></a>
   <br>
   <a href="LICENSE"><img src="https://img.shields.io/badge/code-MIT-2e7d32" alt="Source code under the MIT license" height="20"></a>
   <a href="models/LICENSE-CC-BY-NC-SA-4.0.txt"><img src="https://img.shields.io/badge/models-CC%20BY--NC--SA%204.0-8250df" alt="Model data under CC BY-NC-SA 4.0" height="20"></a>
+  <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/releases/latest"><img src="https://img.shields.io/github/release-date/fantuz/rekordbox-beatgrid-reconstruction?label=released" alt="Date of the latest release" height="20"></a>
   <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/commits/main"><img src="https://img.shields.io/github/last-commit/fantuz/rekordbox-beatgrid-reconstruction/main" alt="Last commit on main" height="20"></a>
+  <a href="https://github.com/fantuz/rekordbox-beatgrid-reconstruction/issues"><img src="https://img.shields.io/github/issues/fantuz/rekordbox-beatgrid-reconstruction" alt="Open issues" height="20"></a>
 </p>
 <!-- project-badges:end -->
 
@@ -48,7 +52,8 @@ plays a track against a click and compares grids. The [browser source and build
 guide](web/README.md) include a WebAssembly port of the pulse estimate, tempo
 change test and local tempo labels. For full neural detection, run the Python
 CLI below and import its JSON into Studio. Both [downloads](#downloads) work
-offline once installed.
+offline once installed. The Studio guide lists the limits for
+[long audio files and detector JSON](web/README.md#long-audio-files-and-detector-json).
 
 In v0.2.0, play **120 → 100 demo** and switch from **A · Current grid**
 to **B · Half-beat later**. Listen for the click to move by 250 ms at
@@ -357,6 +362,17 @@ Python 3.11 and NumPy 1.26.0 combination. Windows and macOS exercise Python
 3.13 and 3.14 with newer NumPy releases. The `regressions` check collects the
 archive and platform results. The tested ZIP is available as the
 `beatgrid-source` workflow artifact.
+
+`.github/test-platforms.json` lists the test platforms. Draft pull
+requests run the Linux and Windows x86_64 tests and skip macOS and any ARM
+runner. The source job leaves those entries out of the matrix, so no runner
+starts for them, and `regressions` checks the remaining platforms. Mark
+the pull request **Ready for review** to run every platform. Pushes to
+`main`, the merge queue and manual runs always use the full list. The
+Recordbox comparison and the Auto grid regression run only on Linux and
+treat drafts like any other pull request. CodeQL uses GitHub's default code
+scanning setup, which is configured in the repository settings rather than
+in `.github/workflows`.
 
 When you request `validate.py --tf` or `--madmom`, the command exits
 unsuccessfully if that reference is unavailable or disagrees. TensorFlow

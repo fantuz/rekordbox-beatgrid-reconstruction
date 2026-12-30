@@ -81,6 +81,12 @@ with calculated timestamps. Pitched notes can still resemble kicks, so
 listen to both click positions. Manual grids, imported grids and the A/B
 preview controls are unchanged.
 
+`python web/test.py` checks this at 8 to 48 kHz on steady 120 and 133 BPM
+programs with a quarter-beat edit, and on programs with uneven kick and bass
+levels through a step from 124 to 130 BPM and a ramp from 122 to 132 BPM. It
+requires every kick within 5 ms with no extra markers, and keeps the bass
+train when the kicks lack a falling pitch.
+
 ### Check gaps after a scan
 
 Use **Next gap** to inspect breaks longer than 1.5 seconds in an adaptive grid. The review skips a quarter second next to the bordering beats and looks for at least half a second above −55 dBFS in 10 ms frames. Quiet breaks and audio without a steady pulse remain available for inspection. A scan that finds no usable grid still falls back to manual review.

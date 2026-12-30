@@ -1,7 +1,10 @@
 name: Beatgrid checks
 
 on:
+  # Draft pull requests use no runners. Mark the pull request ready for
+  # review to run the checks; later pushes then run them as usual.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   merge_group:
@@ -17,6 +20,8 @@ concurrency:
 jobs:
   source:
     name: Build source archive
+    # Skipping this job also skips the platform tests that need it.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -141,7 +146,8 @@ jobs:
 
   regressions:
     name: regressions
-    if: ${{ always() }}
+    # Skipped, not failed, while the pull request is a draft.
+    if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     needs: [source, test]
     runs-on: ubuntu-24.04
     timeout-minutes: 2

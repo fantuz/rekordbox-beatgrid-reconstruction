@@ -52,7 +52,8 @@ plays a track against a click and compares grids. The [browser source and build
 guide](web/README.md) include a WebAssembly port of the pulse estimate, tempo
 change test and local tempo labels. For full neural detection, run the Python
 CLI below and import its JSON into Studio. Both [downloads](#downloads) work
-offline once installed.
+offline once installed. The Studio guide lists the limits for
+[long audio files and detector JSON](web/README.md#long-audio-files-and-detector-json).
 
 In v0.2.0, play **120 → 100 demo** and switch from **A · Current grid**
 to **B · Half-beat later**. Listen for the click to move by 250 ms at

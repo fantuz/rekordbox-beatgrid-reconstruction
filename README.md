@@ -371,8 +371,10 @@ per second this uses 2.47 MiB of traceback history. The previous dense table
 used 294 MiB. The transition scores and first-edge tie rule are preserved.
 
 A desktop grid edit can leave a populated `PQTZ` in the DAT and a cleared
-`PQT2` of revision `0x02000002` in the EXT. That pair records whole
-milliseconds. Use `--allow-millisecond` to compare every stored beat, tempo
+`PQT2` of either revision `0x01000002` or `0x02000002` in the EXT.
+This includes the [older table observed in rekordbox 7.3.0](https://github.com/fantuz/rekordbox-migration-helper/blob/0e54db4fe170ca7d22477717cc8ed8445732651d/docs/FORMATS-AND-STEMS.md#preview-a-beat-grid-nudge)
+with automatic bar numbering. That pair records whole milliseconds.
+Use `--allow-millisecond` to compare every stored beat, tempo
 and millisecond. A populated fractional table still requires microsecond
 agreement. The desktop companion handling draws on observations from recordbox.
 [Reference-file instructions](tests/reference/README.md) · [recordbox grid-edit findings](https://github.com/fantuz/recordbox/blob/60e934e8b8a605b1fa2dff818d6439e5e20cae7f/docs/LIBRARY-SYNC.md)

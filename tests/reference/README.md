@@ -21,7 +21,11 @@ bar numbers, hundredths of a BPM and recorded timestamps. A populated, matching
 `PQT2` supplies the sub-millisecond part of each timestamp.
 
 A missing fractional table or a cleared desktop mirror leaves whole-millisecond
-evidence. The default exactness check reports this and exits unsuccessfully.
+evidence. With beats in the DAT, either known `PQT2` revision (`0x01000002`
+or `0x02000002`) can be a 56-byte header with zero anchors, count and
+checksum. Automatic numbering and an explicit **Set 1.1** marker are both
+valid. The default exactness check reports the lack of microseconds and exits
+unsuccessfully.
 For those pairs, run a comparison at the stored precision with
 `python tests/verify_exact.py --allow-millisecond`. This option still requires
 the exact beat count, bar numbers and tempos, and continues to check all

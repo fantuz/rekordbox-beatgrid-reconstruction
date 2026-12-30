@@ -1,8 +1,8 @@
 """Read the beat records and the timestamp precision present in an ANLZ pair."""
 
+import struct
 from dataclasses import dataclass
 from pathlib import Path
-import struct
 
 import numpy as np
 
@@ -133,8 +133,9 @@ def read_grid(dat_path: Path, ext_path: Path | None = None) -> ReferenceGrid:
     n, checksum = struct.unpack_from(">II", p, 40)
     if len(p) != 56 + 2 * n:
         raise ValueError(f"{ext_path}: PQT2 count disagrees with its length")
-    if n == 0 and (revision == 0x02000002 or origin):
-        # A header-only edit carries no anchors, count or checksum.
+    if n == 0 and (count > 0 or revision == 0x02000002):
+        # rekordbox 7.3.0 can clear either revision without setting a bar origin.
+        # A legacy pair with no DAT beats is still an empty grid, handled below.
         if any(p[24:48]):
             raise ValueError(f"{ext_path}: inconsistent cleared PQT2 header")
         coarse.revision = revision

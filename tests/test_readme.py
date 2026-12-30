@@ -1,6 +1,7 @@
 """Keep the README badges tied to files and settings the repository contains."""
 
 from html.parser import HTMLParser
+import json
 from pathlib import Path
 import re
 import unittest
@@ -33,10 +34,6 @@ def heading_anchors(markdown):
     return anchors
 
 
-def matrix(workflow, key):
-    return re.findall(rf"^\s+(?:- )?{key}: '?([\w.-]+)'?$", workflow, re.MULTILINE)
-
-
 class ReadmeBadgeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -47,6 +44,7 @@ class ReadmeBadgeTests(unittest.TestCase):
         parser.feed(block.group(1))
         cls.badges = parser.links
         cls.checks = (ROOT / ".github/workflows/beatgrid-checks.yml").read_text(encoding="utf-8")
+        cls.platforms = json.loads((ROOT / ".github/test-platforms.json").read_text(encoding="utf-8"))
 
     def test_every_badge_has_an_image_and_description(self):
         self.assertGreaterEqual(len(self.badges), 15)
@@ -70,9 +68,13 @@ class ReadmeBadgeTests(unittest.TestCase):
                 self.assertTrue((ROOT / ".github/workflows" / match.group(1)).is_file(), badge["src"])
                 self.assertTrue(badge["href"].startswith(f"{REPO}/actions/workflows/{match.group(1)}"), badge)
 
+    def test_ci_matrix_reads_the_platform_list(self):
+        self.assertIn("matrix: ${{ fromJSON(needs.source.outputs.platforms) }}", self.checks)
+        self.assertIn("jq -c \"{include: $filter}\" .github/test-platforms.json", self.checks)
+        self.assertEqual([sorted(row) for row in self.platforms], [["numpy", "os", "python"]] * len(self.platforms))
+
     def test_python_and_platform_badges_match_the_ci_matrix(self):
-        versions = matrix(self.checks, "python")
-        self.assertEqual(versions, ["3.11", "3.13", "3.14"])
+        versions = [row["python"] for row in self.platforms]
         ci = next(b for b in self.badges if b["src"].startswith("https://img.shields.io/badge/CI-Python"))
         self.assertIn("Python%20" + "%20%7C%20".join(versions) + "-", ci["src"])
         minimum = min(versions, key=lambda v: tuple(map(int, v.split("."))))
@@ -80,7 +82,7 @@ class ReadmeBadgeTests(unittest.TestCase):
         self.assertIn(f"Requires Python {minimum}+", self.readme)
 
         families = {"ubuntu": "Linux", "macos": "macOS", "windows": "Windows"}
-        tested = {families[os.split("-")[0]] for os in matrix(self.checks, "os")}
+        tested = {families[row["os"].split("-")[0]] for row in self.platforms}
         platform = next(b for b in self.badges if b["src"].startswith("https://img.shields.io/badge/tested-"))
         named = set(platform["src"].split("tested-")[1].rsplit("-", 1)[0].split("%20%7C%20"))
         self.assertEqual(named, tested)

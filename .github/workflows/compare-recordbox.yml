@@ -1,9 +1,7 @@
 name: Recordbox grid comparison
 on:
   workflow_dispatch:
-  # Draft pull requests use no runners; mark ready for review to compare.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/compare-recordbox.yml'
       - 'tests/recordbox/**'
@@ -14,7 +12,6 @@ permissions:
 jobs:
   compare:
     name: Compare grids (${{ matrix.suite }})
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     strategy:
       fail-fast: false
       matrix:

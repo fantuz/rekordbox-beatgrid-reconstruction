@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .venv/
 *.json
+!.github/test-platforms.json
 models/*.pkl
 # local reference media (not committed)
 tests/reference/*/audio.m4a

@@ -1,8 +1,6 @@
 name: Auto grid regression
 on:
-  # Draft pull requests use no runners; mark ready for review to compare.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/grid-regression.yml'
       - 'tests/recordbox/**'
@@ -41,12 +39,6 @@ permissions:
 jobs:
   release:
     name: ${{ matrix.project }} / ${{ matrix.tag }}
-    # Skip draft pull requests in this repository only. A caller's event and
-    # repository apply under workflow_call, and callers keep their own policy.
-    if: >-
-      github.event_name != 'pull_request' ||
-      !github.event.pull_request.draft ||
-      github.repository != 'fantuz/rekordbox-beatgrid-reconstruction'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:

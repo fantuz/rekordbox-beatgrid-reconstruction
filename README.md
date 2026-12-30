@@ -362,13 +362,16 @@ Python 3.11 and NumPy 1.26.0 combination. Windows and macOS exercise Python
 archive and platform results. The tested ZIP is available as the
 `beatgrid-source` workflow artifact.
 
-Draft pull requests use no GitHub Actions runners. Beatgrid checks, the
-Recordbox comparison and the Auto grid regression skip their jobs while a
-pull request is a draft. Mark the pull request **Ready for review** to run
-them. Later pushes run them again. Pushes to `main`, the merge queue and
-manual runs are unchanged. CodeQL uses GitHub's default code scanning
-setup, which is configured in the repository settings rather than in
-`.github/workflows`, so this rule does not cover it.
+`.github/test-platforms.json` lists the test platforms. Draft pull
+requests run the Linux and Windows x86_64 tests and skip macOS and any ARM
+runner. The source job leaves those entries out of the matrix, so no runner
+starts for them, and `regressions` checks the remaining platforms. Mark
+the pull request **Ready for review** to run every platform. Pushes to
+`main`, the merge queue and manual runs always use the full list. The
+Recordbox comparison and the Auto grid regression run only on Linux and
+treat drafts like any other pull request. CodeQL uses GitHub's default code
+scanning setup, which is configured in the repository settings rather than
+in `.github/workflows`.
 
 When you request `validate.py --tf` or `--madmom`, the command exits
 unsuccessfully if that reference is unavailable or disagrees. TensorFlow
